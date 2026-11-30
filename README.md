@@ -41,7 +41,7 @@ màn hình desktop** của bạn, kể cả khi bạn đang dùng chương trìn
 
 - Một cửa sổ nhỏ trong suốt, không viền, luôn nổi trên cùng, **xuyên
   chuột** (click-through) nên không bao giờ chặn cú bấm của bạn vào cửa
-  sổ khác. Robot nhỏ (~120px), đi chậm rãi, không gây xao nhãng.
+  sổ khác. Robot khoảng 300×300px, đi chậm rãi, không gây xao nhãng.
 - Lúc rảnh: robot tự đi lang thang nhẹ nhàng quanh màn hình (đi, dừng,
   đổi hướng), luôn ở trong màn hình chính.
 - Khi đang quét/dọn/phân tích: robot quét theo đúng tiến độ thật — đi

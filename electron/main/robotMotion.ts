@@ -20,10 +20,12 @@ export interface Point {
 }
 
 /** Overlay window size (square, logical px). */
-export const ROBOT_SIZE = 120
+export const ROBOT_SIZE = 300
 
-/** px per second — deliberately slow and calm, not distracting. */
-export const IDLE_SPEED = 55
+/** px per second — deliberately slow and calm, not distracting.
+ * Idle speed scales with size: ~0.46 body-widths/s, the same calm feel
+ * as 55 px/s was for the 120px robot. */
+export const IDLE_SPEED = 140
 export const WORK_SPEED = 260
 export const DOCK_SPEED = 180
 
@@ -80,13 +82,15 @@ export function indeterminateProgress(elapsedMs: number): number {
   return u < 0.5 ? u * 2 : 2 - u * 2
 }
 
-/** Random wander target at least `minDist` away from the current point. */
+/** Random wander target at least `minDist` away from the current point.
+ * Default is one robot-size away, so the robot actually travels
+ * instead of shuffling half a body-width. */
 export function pickWanderTarget(
   rng: () => number,
   area: WorkArea,
   size: number,
   from: Point,
-  minDist = 150
+  minDist = size
 ): Point {
   for (let i = 0; i < 12; i++) {
     const p = clampPoint(
