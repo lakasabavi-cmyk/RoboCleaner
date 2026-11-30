@@ -29,3 +29,8 @@ Thumbs.db
 # Hung runs npm install on his PC, which rewrites it and jams
 # GitHub Desktop with merge conflicts).
 package-lock.json
+
+# Generated binary icons (regenerated from scripts/generate-assets.mjs;
+# kept out of git so snapshot pushes stay UTF-8-only).
+assets/*.ico
+assets/*.png

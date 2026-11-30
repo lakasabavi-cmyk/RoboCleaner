@@ -109,6 +109,25 @@ export interface AppInfo {
   platform: NodeJS.Platform
 }
 
+/** Robot mode, owned by the main-process engine (robotEngine.ts). */
+export type RobotMode = 'idle' | 'working' | 'done'
+
+/** Frame state the engine sends to the desktop overlay window. */
+export interface RobotOverlayState {
+  /** Heading in radians (0 = facing right). */
+  angle: number
+  /** Brush spin phase in radians. */
+  brush: number
+  mode: RobotMode
+  /** Job progress 0..1 (indeterminate jobs send a triangle wave). */
+  progress: number
+}
+
+export interface RobotSettings {
+  /** "Robot chạy khắp desktop" toggle — default ON. */
+  desktopRobot: boolean
+}
+
 /** The API the preload script exposes to the renderer as window.electronAPI. */
 export interface RoboCleanerAPI {
   getAppInfo: () => Promise<AppInfo>
@@ -118,6 +137,11 @@ export interface RoboCleanerAPI {
   analyzeDisk: (rootPath: string) => Promise<DiskAnalysisResult>
   selectFolder: () => Promise<{ canceled: boolean; path?: string }>
   getLogTail: () => Promise<string[]>
+  getRobotSettings: () => Promise<RobotSettings>
+  setDesktopRobot: (visible: boolean) => Promise<RobotSettings>
+  onRobotState: (
+    callback: (state: RobotOverlayState) => void
+  ) => () => void
   onHealthProgress: (
     callback: (update: HealthScanProgress) => void
   ) => () => void

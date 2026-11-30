@@ -1,1 +1,73 @@
-{"build":{"appId":"com.robocleaner.app","directories":{"output":"release"},"files":["dist/**/*","package.json"],"nsis":{"allowToChangeInstallationDirectory":true,"createDesktopShortcut":true,"createStartMenuShortcut":true,"oneClick":false,"shortcutName":"RoboCleaner"},"productName":"RoboCleaner","win":{"target":"nsis"}},"dependencies":{"lucide-react":"^0.303.0","react":"^18.2.0","react-dom":"^18.2.0"},"description":"RoboCleaner — trình dọn rác Windows phong cách CCleaner, giao diện robot hút bụi","devDependencies":{"@types/node":"^20.10.6","@types/react":"^18.2.46","@types/react-dom":"^18.2.18","@typescript-eslint/eslint-plugin":"^6.17.0","@typescript-eslint/parser":"^6.17.0","@vitejs/plugin-react":"^4.2.1","autoprefixer":"^10.4.16","concurrently":"^8.2.2","electron":"^27.0.0","electron-builder":"^24.6.4","esbuild":"^0.19.11","eslint":"^8.56.0","postcss":"^8.4.32","tailwindcss":"^3.4.1","typescript":"^5.3.3","vite":"^5.0.10","wait-on":"^7.1.0"},"engines":{"node":">=16.0.0"},"homepage":"./","main":"dist/electron/main.cjs","name":"robocleaner","scripts":{"build":"npm run build:app && npm run build:electron && npm run build:preload","build:app":"vite build","build:electron":"esbuild electron/main/main.ts --bundle --platform=node --target=node16 --format=cjs --external:electron --outfile=dist/electron/main.cjs","build:preload":"esbuild electron/preload/index.ts --bundle --platform=node --target=node16 --format=cjs --external:electron --outfile=dist/preload/index.cjs","dev":"concurrently \"npm run vite\" \"npm run electron\"","dist":"npm run build && electron-builder --win","electron":"npm run build:electron && npm run build:preload && wait-on http://localhost:5173 && electron .","lint":"eslint . --ext .ts,.tsx,.js,.jsx","predev":"npm install --no-audit --no-fund","preview":"vite preview","type-check":"tsc --noEmit","vite":"vite"},"type":"module","version":"0.1.0"}
+{
+  "build": {
+    "appId": "com.robocleaner.app",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "dist/**/*",
+      "package.json",
+      "assets/**/*"
+    ],
+    "nsis": {
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "oneClick": false,
+      "shortcutName": "RoboCleaner"
+    },
+    "productName": "RoboCleaner",
+    "win": {
+      "target": "nsis",
+      "icon": "assets/icon.ico"
+    }
+  },
+  "dependencies": {
+    "lucide-react": "^0.303.0",
+    "react": "^18.2.0",
+    "react-dom": "^18.2.0"
+  },
+  "description": "RoboCleaner — trình dọn rác Windows phong cách CCleaner, giao diện robot hút bụi",
+  "devDependencies": {
+    "@types/node": "^20.10.6",
+    "@types/react": "^18.2.46",
+    "@types/react-dom": "^18.2.18",
+    "@typescript-eslint/eslint-plugin": "^6.17.0",
+    "@typescript-eslint/parser": "^6.17.0",
+    "@vitejs/plugin-react": "^4.2.1",
+    "autoprefixer": "^10.4.16",
+    "concurrently": "^8.2.2",
+    "electron": "^27.0.0",
+    "electron-builder": "^24.6.4",
+    "esbuild": "^0.19.11",
+    "eslint": "^8.56.0",
+    "postcss": "^8.4.32",
+    "tailwindcss": "^3.4.1",
+    "typescript": "^5.3.3",
+    "vite": "^5.0.10",
+    "wait-on": "^7.1.0"
+  },
+  "engines": {
+    "node": ">=16.0.0"
+  },
+  "homepage": "./",
+  "main": "dist/electron/main.cjs",
+  "name": "robocleaner",
+  "scripts": {
+    "build": "npm run build:app && npm run build:electron && npm run build:preload",
+    "build:app": "vite build",
+    "build:electron": "esbuild electron/main/main.ts --bundle --platform=node --target=node16 --format=cjs --external:electron --outfile=dist/electron/main.cjs",
+    "build:preload": "esbuild electron/preload/index.ts --bundle --platform=node --target=node16 --format=cjs --external:electron --outfile=dist/preload/index.cjs",
+    "dev": "concurrently \"npm run vite\" \"npm run electron\"",
+    "dist": "npm run build && electron-builder --win",
+    "electron": "npm run build:electron && npm run build:preload && wait-on http://localhost:5173 && electron .",
+    "lint": "eslint . --ext .ts,.tsx,.js,.jsx",
+    "predev": "npm install --no-audit --no-fund && node scripts/generate-assets.mjs",
+    "preview": "vite preview",
+    "type-check": "tsc --noEmit",
+    "vite": "vite",
+    "prebuild": "node scripts/generate-assets.mjs"
+  },
+  "type": "module",
+  "version": "0.2.0"
+}

@@ -38,11 +38,15 @@ export default function Sidebar({
   onNavigate,
   version,
   platform,
+  desktopRobot,
+  onToggleDesktopRobot,
 }: {
   page: PageId
   onNavigate: (page: PageId) => void
   version: string
   platform: string
+  desktopRobot: boolean
+  onToggleDesktopRobot: () => void
 }) {
   return (
     <aside className="flex w-64 shrink-0 flex-col border-r border-slate-800 bg-slate-900">
@@ -88,6 +92,26 @@ export default function Sidebar({
           )
         })}
       </nav>
+
+      <div className="border-t border-slate-800 px-4 py-3">
+        <label className="flex cursor-pointer items-center justify-between gap-2 text-sm text-slate-200">
+          <span className="flex items-center gap-2">
+            <Bot size={16} className="shrink-0 text-teal-300" />
+            Robot chạy khắp desktop
+          </span>
+          <input
+            type="checkbox"
+            checked={desktopRobot}
+            onChange={onToggleDesktopRobot}
+            className="h-4 w-4 shrink-0 accent-teal-500"
+            aria-label="Robot chạy khắp desktop"
+          />
+        </label>
+        <p className="mt-1 text-[11px] leading-snug text-slate-500">
+          Bật: robot đi lại trên toàn màn hình, kể cả ngoài cửa sổ app. Tắt:
+          robot chỉ chạy trong bản đồ.
+        </p>
+      </div>
 
       <div className="border-t border-slate-800 px-4 py-3 text-xs text-slate-500">
         <div>
