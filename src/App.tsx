@@ -1,0 +1,95 @@
+import { useEffect, useState } from 'react'
+import Sidebar, { type PageId } from '@/components/Sidebar'
+import HealthCheck from '@/pages/HealthCheck'
+import DiskAnalyzer from '@/pages/DiskAnalyzer'
+import ComingSoon from '@/pages/ComingSoon'
+
+const COMING_SOON: Record<
+  Exclude<PageId, 'health' | 'analyzer'>,
+  { title: string; description: string; points: string[] }
+> = {
+  duplicates: {
+    title: 'Tìm file trùng lặp',
+    description:
+      'Quét ổ đĩa hoặc thư mục chỉ định để lọc ra các file giống nhau về tên, dung lượng hoặc nội dung — rồi chọn giữ bản nào, xóa bản nào để giải phóng bộ nhớ.',
+    points: [
+      'So sánh theo nội dung (hash) chứ không chỉ theo tên',
+      'Nhóm các bản trùng, giữ lại 1 bản gốc an toàn',
+      'Xem trước và chọn từng file trước khi xóa',
+    ],
+  },
+  startup: {
+    title: 'Ứng dụng khởi động',
+    description:
+      'Liệt kê mọi chương trình tự chạy cùng Windows, cho tắt hoặc bật từng cái để rút ngắn thời gian mở máy.',
+    points: [
+      'Hiện rõ từng app khởi động cùng Windows và mức ảnh hưởng',
+      'Tắt / bật bằng 1 lần bấm, có thể hoàn tác',
+      'Cảnh báo khi tắt app hệ thống quan trọng',
+    ],
+  },
+  smart: {
+    title: 'Dọn dẹp thông minh',
+    description:
+      'Chạy nền tự động: xóa rác khi dung lượng rác vượt ngưỡng bạn đặt, hoặc ngay khi bạn vừa đóng trình duyệt web.',
+    points: [
+      'Ngưỡng rác tự đặt (ví dụ: trên 500 MB thì tự dọn)',
+      'Dọn ngay khi đóng trình duyệt',
+      'Chạy nền nhẹ, không làm phiền lúc bạn đang làm việc',
+    ],
+  },
+  optimizer: {
+    title: 'Tối ưu hiệu suất',
+    description:
+      'Đưa các ứng dụng chạy nền không cần thiết vào chế độ ngủ (Sleep mode) để tiết kiệm RAM, CPU và pin — mở lại là chạy ngay.',
+    points: [
+      'Liệt kê app chạy nền theo mức tốn RAM/CPU',
+      'Sleep mode: dừng tạm thời, không gỡ cài đặt',
+      'Đánh thức lại chỉ với 1 lần bấm',
+    ],
+  },
+}
+
+export default function App() {
+  const [page, setPage] = useState<PageId>('health')
+  const [version, setVersion] = useState(__APP_VERSION__)
+  const [platform, setPlatform] = useState('')
+
+  useEffect(() => {
+    const api = window.electronAPI
+    if (!api) return
+    api
+      .getAppInfo()
+      .then((info) => {
+        setVersion(info.version)
+        setPlatform(info.platform)
+      })
+      .catch(() => undefined)
+  }, [])
+
+  const coming = (page as keyof typeof COMING_SOON) in COMING_SOON
+    ? COMING_SOON[page as Exclude<PageId, 'health' | 'analyzer'>]
+    : null
+
+  return (
+    <div className="flex h-screen w-screen overflow-hidden bg-slate-950 text-slate-100">
+      <Sidebar
+        page={page}
+        onNavigate={setPage}
+        version={version}
+        platform={platform || 'đang tải…'}
+      />
+      <main className="min-w-0 flex-1 overflow-y-auto p-5">
+        {page === 'health' && <HealthCheck />}
+        {page === 'analyzer' && <DiskAnalyzer />}
+        {coming && (
+          <ComingSoon
+            title={coming.title}
+            description={coming.description}
+            points={coming.points}
+          />
+        )}
+      </main>
+    </div>
+  )
+}

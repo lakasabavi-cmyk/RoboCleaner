@@ -1,0 +1,3 @@
+# Never commit CRLF bytes for text files (lesson from VideoAI Studio:
+# a hand-edited package-lock.json with CRLF jammed GitHub Desktop).
+* text=auto eol=lf
