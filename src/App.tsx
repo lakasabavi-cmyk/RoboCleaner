@@ -54,6 +54,7 @@ export default function App() {
   const [page, setPage] = useState<PageId>('health')
   const [version, setVersion] = useState(__APP_VERSION__)
   const [platform, setPlatform] = useState('')
+  const [desktopRobot, setDesktopRobot] = useState(true)
 
   useEffect(() => {
     const api = window.electronAPI
@@ -65,7 +66,22 @@ export default function App() {
         setPlatform(info.platform)
       })
       .catch(() => undefined)
+    api
+      .getRobotSettings()
+      .then((s) => setDesktopRobot(s.desktopRobot))
+      .catch(() => undefined)
   }, [])
+
+  const toggleDesktopRobot = () => {
+    const api = window.electronAPI
+    if (!api) return
+    const next = !desktopRobot
+    setDesktopRobot(next)
+    api
+      .setDesktopRobot(next)
+      .then((s) => setDesktopRobot(s.desktopRobot))
+      .catch(() => setDesktopRobot(!next))
+  }
 
   const coming = (page as keyof typeof COMING_SOON) in COMING_SOON
     ? COMING_SOON[page as Exclude<PageId, 'health' | 'analyzer'>]
@@ -78,6 +94,8 @@ export default function App() {
         onNavigate={setPage}
         version={version}
         platform={platform || 'đang tải…'}
+        desktopRobot={desktopRobot}
+        onToggleDesktopRobot={toggleDesktopRobot}
       />
       <main className="min-w-0 flex-1 overflow-y-auto p-5">
         {page === 'health' && <HealthCheck />}

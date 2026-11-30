@@ -4,6 +4,8 @@ import type {
   CleanProgress,
   HealthScanProgress,
   JunkCategoryId,
+  RobotOverlayState,
+  RobotSettings,
 } from '@/types/ipc'
 
 function subscribe<T>(
@@ -33,6 +35,15 @@ export const preload = {
   selectFolder: () => ipcRenderer.invoke('dialog:selectFolder'),
 
   getLogTail: () => ipcRenderer.invoke('log:getTail'),
+
+  getRobotSettings: (): Promise<RobotSettings> =>
+    ipcRenderer.invoke('robot:getSettings'),
+
+  setDesktopRobot: (visible: boolean): Promise<RobotSettings> =>
+    ipcRenderer.invoke('robot:setDesktop', visible),
+
+  onRobotState: (callback: (state: RobotOverlayState) => void) =>
+    subscribe<RobotOverlayState>('robot:state', callback),
 
   onHealthProgress: (callback: (update: HealthScanProgress) => void) =>
     subscribe<HealthScanProgress>('health:progress', callback),

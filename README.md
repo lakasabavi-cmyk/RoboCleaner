@@ -23,16 +23,44 @@ npm run dist
 
 File cài đặt sẽ nằm trong `release/` (NSIS installer).
 
-## Tính năng v0.1
+## Tính năng v0.2
 
-| Trang | Trạng thái |
+| Trang / tính năng | Trạng thái |
 |---|---|
 | Kiểm tra sức khỏe (Health Check) | ✅ Hoạt động thật |
 | Phân tích ổ đĩa (Disk Analyzer) | ✅ Hoạt động thật (chỉ đọc) |
+| **Robot chạy khắp desktop** | ✅ Mới trong v0.2 |
 | Tìm file trùng lặp | ⏳ Sắp có |
 | Ứng dụng khởi động | ⏳ Sắp có |
 | Dọn dẹp thông minh | ⏳ Sắp có |
 | Tối ưu hiệu suất | ⏳ Sắp có |
+
+### Robot chạy khắp desktop (mới trong v0.2)
+Robot không chỉ chạy trong bản đồ của app nữa — nó đi lại trên **toàn bộ
+màn hình desktop** của bạn, kể cả khi bạn đang dùng chương trình khác:
+
+- Một cửa sổ nhỏ trong suốt, không viền, luôn nổi trên cùng, **xuyên
+  chuột** (click-through) nên không bao giờ chặn cú bấm của bạn vào cửa
+  sổ khác. Robot nhỏ (~120px), đi chậm rãi, không gây xao nhãng.
+- Lúc rảnh: robot tự đi lang thang nhẹ nhàng quanh màn hình (đi, dừng,
+  đổi hướng), luôn ở trong màn hình chính.
+- Khi đang quét/dọn/phân tích: robot quét theo đúng tiến độ thật — đi
+  ngang màn hình theo từng dải, bàn chải xoay nhanh; xong việc nó tự
+  quay về góc dock, hiện dấu tick xanh rồi mới về chế độ lang thang.
+- Bản đồ trong app vẫn chạy y như cũ — hai khung hình là cùng một con
+  robot, đồng bộ qua process chính.
+
+Bật/tắt: tick **"Robot chạy khắp desktop"** ở cuối thanh sidebar (mặc
+định BẬT). Tắt thì cửa sổ robot ẩn đi, chỉ còn robot trong bản đồ.
+
+Khay hệ thống (system tray): app có icon khay với menu **Hiện/Ẩn robot
+· Mở RoboCleaner · Thoát**. Đóng cửa sổ chính (nút X) chỉ **ẩn app
+xuống khay** — robot vẫn tiếp tục đi lang thang; bấm icon khay để mở
+lại app. Thoát hẳn chỉ khi chọn **Thoát** trong menu khay (hoặc Ctrl+Q).
+
+Giới hạn v0.2: robot chỉ chạy trên **màn hình chính** (chưa hỗ trợ
+đa màn hình). Hành vi always-on-top trên các app khác và icon khay
+chỉ kiểm chứng được trên Windows thật.
 
 ### Kiểm tra sức khỏe
 Quét các hạng mục rác trên Windows và báo dung lượng từng loại:
@@ -77,6 +105,10 @@ npm run dist    # build + đóng gói NSIS cho Windows (chạy trên Windows)
 
 ```
 electron/main/main.ts        process chính, IPC handlers
+electron/main/robotEngine.ts engine robot desktop (cửa sổ overlay + vòng lặp di chuyển)
+electron/main/robotMotion.ts toán di chuyển thuần túy (lang thang / quét dải) — test được bằng Node
+electron/main/tray.ts        khay hệ thống (Hiện/Ẩn robot, Mở, Thoát)
+electron/main/settings.ts    cài đặt đã lưu (toggle robot desktop)
 electron/preload/index.ts    cầu nối an toàn ra renderer (contextBridge)
 backend/services/
   platform.ts                đường dẫn rác theo từng hệ điều hành
@@ -86,11 +118,13 @@ backend/services/
   drives.ts                  liệt kê ổ đĩa
   log.service.ts             nhật ký dọn dẹp
 src/
+  lib/robotDraw.ts           vẽ robot (dùng chung cho bản đồ + overlay)
   components/RobotMap.tsx    bản đồ robot hút bụi (canvas)
-  components/Sidebar.tsx     thanh điều hướng
+  components/Sidebar.tsx     thanh điều hướng + toggle robot desktop
   components/ConfirmDialog.tsx  xác nhận trước khi xóa
   components/LogPanel.tsx    nhật ký hoạt động
   pages/HealthCheck.tsx      trang Kiểm tra sức khỏe
   pages/DiskAnalyzer.tsx     trang Phân tích ổ đĩa
+  pages/OverlayRobot.tsx     trang robot overlay (chạy ở #overlay)
   pages/ComingSoon.tsx       trang giữ chỗ cho tính năng sau
 ```

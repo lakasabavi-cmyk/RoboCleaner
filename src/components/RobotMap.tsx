@@ -9,6 +9,7 @@
 // Health Check (7 junk rooms) and Disk Analyzer (6 type rooms).
 
 import { useEffect, useMemo, useRef } from 'react'
+import { drawRobot } from '@/lib/robotDraw'
 
 export type RoomState = 'dirty' | 'cleaning' | 'clean'
 
@@ -386,47 +387,16 @@ export default function RobotMap({
         }
       }
 
-      // Robot
+      // Robot (shared drawing with the desktop overlay — src/lib/robotDraw)
       const bob =
         livePhase === 'idle' ? Math.sin(now / 500) * 1.5 : 0
       ctx.save()
       ctx.translate(robot.x, robot.y + bob)
-      // Shadow
-      ctx.fillStyle = 'rgba(0,0,0,0.35)'
-      ctx.beginPath()
-      ctx.ellipse(2, ROBOT_R - 4, ROBOT_R, 5, 0, 0, Math.PI * 2)
-      ctx.fill()
-      // Body
-      ctx.fillStyle = '#1e293b'
-      ctx.beginPath()
-      ctx.arc(0, 0, ROBOT_R, 0, Math.PI * 2)
-      ctx.fill()
-      ctx.strokeStyle = '#14b8a6'
-      ctx.lineWidth = 2.5
-      ctx.beginPath()
-      ctx.arc(0, 0, ROBOT_R, 0, Math.PI * 2)
-      ctx.stroke()
-      // Top disc
-      ctx.fillStyle = '#334155'
-      ctx.beginPath()
-      ctx.arc(0, 0, ROBOT_R - 6, 0, Math.PI * 2)
-      ctx.fill()
-      // Sensor eyes (face the heading)
-      const ex = Math.cos(robot.angle)
-      const ey = Math.sin(robot.angle)
-      const px = -ey
-      const py = ex
-      ctx.fillStyle = '#5eead4'
-      ctx.beginPath()
-      ctx.arc(ex * 7 + px * 4, ey * 7 + py * 4, 2.2, 0, Math.PI * 2)
-      ctx.arc(ex * 7 - px * 4, ey * 7 - py * 4, 2.2, 0, Math.PI * 2)
-      ctx.fill()
-      // Spinning brush arc
-      ctx.strokeStyle = 'rgba(94, 234, 212, 0.8)'
-      ctx.lineWidth = 2
-      ctx.beginPath()
-      ctx.arc(0, 0, ROBOT_R + 3, robot.brush, robot.brush + 1.1)
-      ctx.stroke()
+      drawRobot(ctx, {
+        radius: ROBOT_R,
+        angle: robot.angle,
+        brush: robot.brush,
+      })
       ctx.restore()
 
       raf = requestAnimationFrame(draw)
