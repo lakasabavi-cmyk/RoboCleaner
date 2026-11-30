@@ -9,6 +9,14 @@ import {
 import { isDev } from './utils'
 import { LogService } from '../../backend/services/log.service'
 import { scanHealth, cleanHealth } from '../../backend/services/healthCheck'
+import {
+  scanExpertFiles,
+  cleanExpertFiles,
+  scanRegistry,
+  cleanRegistry,
+  listRegistryBackups,
+  restoreRegistryBackup,
+} from '../../backend/services/expert'
 import { analyzeDisk } from '../../backend/services/diskAnalyzer'
 import { getDrives } from '../../backend/services/drives'
 import { getJunkCategories } from '../../backend/services/platform'
@@ -18,7 +26,10 @@ import { createTray, type TrayHandle } from './tray'
 import { formatBytes, formatCount } from '../../src/lib/format'
 import type {
   CleanResult,
+  ExpertCleanResult,
+  ExpertFileCategoryId,
   JunkCategoryId,
+  RegistryFinding,
   RobotActionResult,
   ScanCategoryResult,
   SmartSuggestPayload,
@@ -343,6 +354,90 @@ ipcMain.handle(
         return { ok: false, reason: 'unknown action' }
     }
   }
+)
+
+// ---- Expert mode (v0.4) ---------------------------------------------
+// One expert job at a time — registry work especially must never
+// overlap another scan/clean.
+let expertJobRunning = false
+
+function beginExpertJob(): void {
+  if (expertJobRunning) {
+    throw new Error('Đang có một tác vụ Chuyên gia chạy rồi — đợi xong rồi thử lại.')
+  }
+  expertJobRunning = true
+}
+
+ipcMain.handle('expert:scanFiles', async () => {
+  beginExpertJob()
+  robotEngine?.setWorking()
+  try {
+    const result = await scanExpertFiles()
+    robotEngine?.setDone()
+    return result
+  } catch (err) {
+    robotEngine?.setIdle()
+    throw err
+  } finally {
+    expertJobRunning = false
+  }
+})
+
+ipcMain.handle(
+  'expert:cleanFiles',
+  async (_event, categoryIds: ExpertFileCategoryId[]) => {
+    beginExpertJob()
+    robotEngine?.setWorking()
+    try {
+      const result: ExpertCleanResult[] = await cleanExpertFiles(categoryIds)
+      robotEngine?.setDone()
+      return result
+    } catch (err) {
+      robotEngine?.setIdle()
+      throw err
+    } finally {
+      expertJobRunning = false
+    }
+  }
+)
+
+ipcMain.handle('expert:scanRegistry', async () => {
+  beginExpertJob()
+  robotEngine?.setWorking()
+  try {
+    const result = await scanRegistry()
+    robotEngine?.setDone()
+    return result
+  } catch (err) {
+    robotEngine?.setIdle()
+    throw err
+  } finally {
+    expertJobRunning = false
+  }
+})
+
+ipcMain.handle(
+  'expert:cleanRegistry',
+  async (_event, findings: RegistryFinding[]) => {
+    beginExpertJob()
+    robotEngine?.setWorking()
+    try {
+      const result = await cleanRegistry(findings)
+      robotEngine?.setDone()
+      return result
+    } catch (err) {
+      robotEngine?.setIdle()
+      throw err
+    } finally {
+      expertJobRunning = false
+    }
+  }
+)
+
+ipcMain.handle('expert:listBackups', async () => listRegistryBackups())
+
+ipcMain.handle('expert:restoreBackup', async (_event, fileName: string) =>
+  restoreRegistryBackup(fileName)
 )
 
 // ---- Disk Analyzer ---------------------------------------------------

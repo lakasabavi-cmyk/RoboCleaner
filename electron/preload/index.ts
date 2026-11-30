@@ -2,9 +2,16 @@ import { contextBridge, ipcRenderer } from 'electron'
 import type {
   AnalyzeProgress,
   CleanProgress,
+  ExpertCleanResult,
+  ExpertFileCategoryId,
+  ExpertFileResult,
   HealthScanProgress,
   JunkCategoryId,
   NavigatePayload,
+  RegistryBackupInfo,
+  RegistryCleanItemResult,
+  RegistryFinding,
+  RegistryScanResult,
   RobotAction,
   RobotActionResult,
   RobotOverlayState,
@@ -75,6 +82,31 @@ export const preload = {
 
   onAnalyzeProgress: (callback: (update: AnalyzeProgress) => void) =>
     subscribe<AnalyzeProgress>('disk:analyzeProgress', callback),
+
+  // Expert mode (v0.4): deep system files + registry.
+  scanExpertFiles: (): Promise<ExpertFileResult[]> =>
+    ipcRenderer.invoke('expert:scanFiles'),
+
+  cleanExpertFiles: (
+    categoryIds: ExpertFileCategoryId[]
+  ): Promise<ExpertCleanResult[]> =>
+    ipcRenderer.invoke('expert:cleanFiles', categoryIds),
+
+  scanRegistry: (): Promise<RegistryScanResult> =>
+    ipcRenderer.invoke('expert:scanRegistry'),
+
+  cleanRegistry: (
+    findings: RegistryFinding[]
+  ): Promise<RegistryCleanItemResult[]> =>
+    ipcRenderer.invoke('expert:cleanRegistry', findings),
+
+  listRegistryBackups: (): Promise<RegistryBackupInfo[]> =>
+    ipcRenderer.invoke('expert:listBackups'),
+
+  restoreRegistryBackup: (fileName: string): Promise<{
+    ok: boolean
+    error?: string
+  }> => ipcRenderer.invoke('expert:restoreBackup', fileName),
 }
 
 contextBridge.exposeInMainWorld('electronAPI', preload)

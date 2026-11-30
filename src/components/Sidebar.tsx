@@ -6,6 +6,7 @@ import {
   HeartPulse,
   Power,
   Wand2,
+  Wrench,
 } from 'lucide-react'
 
 export type PageId =
@@ -15,6 +16,7 @@ export type PageId =
   | 'startup'
   | 'smart'
   | 'optimizer'
+  | 'expert'
 
 interface NavItem {
   id: PageId
@@ -31,6 +33,7 @@ const NAV: NavItem[] = [
   { id: 'startup', label: 'Ứng dụng khởi động', icon: Power, available: false, badge: 'Sắp có' },
   { id: 'smart', label: 'Dọn dẹp thông minh', icon: Wand2, available: false, badge: 'Sắp có' },
   { id: 'optimizer', label: 'Tối ưu hiệu suất', icon: Gauge, available: false, badge: 'Sắp có' },
+  { id: 'expert', label: 'Chuyên gia', icon: Wrench, available: true, badge: 'Cẩn thận' },
 ]
 
 export default function Sidebar({
