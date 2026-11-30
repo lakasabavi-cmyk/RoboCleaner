@@ -4,8 +4,12 @@ import type {
   CleanProgress,
   HealthScanProgress,
   JunkCategoryId,
+  NavigatePayload,
+  RobotAction,
+  RobotActionResult,
   RobotOverlayState,
   RobotSettings,
+  SmartSuggestPayload,
 } from '@/types/ipc'
 
 function subscribe<T>(
@@ -41,6 +45,24 @@ export const preload = {
 
   setDesktopRobot: (visible: boolean): Promise<RobotSettings> =>
     ipcRenderer.invoke('robot:setDesktop', visible),
+
+  setOverlayInteractive: (interactive: boolean): Promise<boolean> =>
+    ipcRenderer.invoke('robot:setInteractive', interactive),
+
+  robotAction: (action: RobotAction): Promise<RobotActionResult> =>
+    ipcRenderer.invoke('robot:action', action),
+
+  getPendingSuggestion: (): Promise<SmartSuggestPayload | null> =>
+    ipcRenderer.invoke('health:getPendingSuggestion'),
+
+  onSmartSuggest: (callback: (payload: SmartSuggestPayload) => void) =>
+    subscribe<SmartSuggestPayload>('health:smartSuggest', callback),
+
+  onNavigateRequest: (callback: (payload: NavigatePayload) => void) =>
+    subscribe<NavigatePayload>('app:goto', callback),
+
+  onLogAppend: (callback: (payload: { line: string }) => void) =>
+    subscribe<{ line: string }>('log:append', callback),
 
   onRobotState: (callback: (state: RobotOverlayState) => void) =>
     subscribe<RobotOverlayState>('robot:state', callback),

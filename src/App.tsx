@@ -70,6 +70,12 @@ export default function App() {
       .getRobotSettings()
       .then((s) => setDesktopRobot(s.desktopRobot))
       .catch(() => undefined)
+    // The robot's belly buttons can ask the main window to switch page
+    // (Manual Clean / Smart Clean go to Health Check).
+    const unsubNav = api.onNavigateRequest((payload) => {
+      setPage(payload.page as PageId)
+    })
+    return () => unsubNav()
   }, [])
 
   const toggleDesktopRobot = () => {

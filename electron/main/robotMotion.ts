@@ -22,6 +22,25 @@ export interface Point {
 /** Overlay window size (square, logical px). */
 export const ROBOT_SIZE = 300
 
+/** Charging-dock window size (logical px). The dock is a small fixed
+ *  window pinned just above the taskbar, under the robot's dock spot —
+ *  see dockWindowPoint. */
+export const DOCK_WIDTH = 260
+export const DOCK_HEIGHT = 60
+
+/** Top-left of the charging-dock window: centered under the docked
+ *  robot, with the platform's top edge 2px above the robot body's
+ *  bottom edge so the parked robot looks like it rests on the dock.
+ *  (Robot body bottom = area bottom - 16 - (300 - (150 + 85)) = -81
+ *  from the area bottom; the platform bar sits 8px into the dock
+ *  window, so the window top is 91px above the area bottom.) */
+export function dockWindowPoint(area: WorkArea, size: number): Point {
+  return {
+    x: area.x + area.width - size / 2 - 16 - DOCK_WIDTH / 2,
+    y: area.y + area.height - 91,
+  }
+}
+
 /** px per second — deliberately slow and calm, not distracting.
  * Idle speed scales with size: ~0.46 body-widths/s, the same calm feel
  * as 55 px/s was for the 120px robot. */
@@ -84,7 +103,9 @@ export function indeterminateProgress(elapsedMs: number): number {
 
 /** Random wander target at least `minDist` away from the current point.
  * Default is one robot-size away, so the robot actually travels
- * instead of shuffling half a body-width. */
+ * instead of shuffling half a body-width.
+ * Kept for future use — since v0.3.2 the robot parks at its dock while
+ * idle instead of wandering, so nothing calls this right now. */
 export function pickWanderTarget(
   rng: () => number,
   area: WorkArea,
