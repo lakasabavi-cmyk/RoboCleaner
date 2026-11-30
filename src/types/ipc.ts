@@ -159,6 +159,83 @@ export interface NavigatePayload {
   page: string
 }
 
+/** --- Expert mode (v0.4): deep system files + registry ------------- */
+
+export type ExpertFileCategoryId =
+  | 'winUpdate'
+  | 'memoryDumps'
+  | 'errorReports'
+  | 'prefetch'
+
+export interface ExpertFileResult {
+  id: ExpertFileCategoryId
+  name: string
+  description: string
+  paths: string[]
+  /** False when the paths do not exist on this machine (on Linux all
+   *  four are Windows-only and report exists: false). */
+  exists: boolean
+  sizeBytes: number
+  fileCount: number
+  error?: string
+}
+
+export interface ExpertCleanResult {
+  categoryId: ExpertFileCategoryId
+  freedBytes: number
+  deletedFiles: number
+  skippedFiles: number
+  error?: string
+}
+
+export type RegistryCategoryId =
+  | 'sharedDlls'
+  | 'uninstall'
+  | 'fileExts'
+  | 'emptyKeys'
+  | 'com'
+  | 'appPaths'
+
+/** One registry problem found by the read-only scan. `kind` says what
+ *  will be deleted: a whole subkey, or a single value inside a key.
+ *  `valueName` is undefined for the key's (Default) value. */
+export interface RegistryFinding {
+  category: RegistryCategoryId
+  /** Full path, e.g. HKEY_LOCAL_MACHINE\SOFTWARE\...\Uninstall\Foo */
+  keyPath: string
+  kind: 'key' | 'value'
+  valueName?: string
+  /** Why this is junk, e.g. the file the value points to. */
+  reason: string
+}
+
+export interface RegistryScanResult {
+  /** False on non-Windows — the registry does not exist there, so
+   *  there is never anything to scan (no fake results). */
+  supported: boolean
+  items: RegistryFinding[]
+  error?: string
+}
+
+export interface RegistryCleanItemResult {
+  finding: RegistryFinding
+  ok: boolean
+  /** .reg backup file written before the deletion (mandatory). */
+  backupFile?: string
+  error?: string
+}
+
+export interface RegistryBackupInfo {
+  /** File name inside the backups folder (never a path). */
+  fileName: string
+  /** What was backed up, from the backup index. */
+  keyPath: string
+  category: RegistryCategoryId
+  createdAt: string
+  sizeBytes: number
+}
+
+
 /** The API the preload script exposes to the renderer as window.electronAPI. */
 export interface RoboCleanerAPI {
   getAppInfo: () => Promise<AppInfo>
@@ -198,4 +275,18 @@ export interface RoboCleanerAPI {
   onAnalyzeProgress: (
     callback: (update: AnalyzeProgress) => void
   ) => () => void
+  /** --- Expert mode (v0.4) --- */
+  scanExpertFiles: () => Promise<ExpertFileResult[]>
+  cleanExpertFiles: (
+    categoryIds: ExpertFileCategoryId[]
+  ) => Promise<ExpertCleanResult[]>
+  scanRegistry: () => Promise<RegistryScanResult>
+  cleanRegistry: (
+    findings: RegistryFinding[]
+  ) => Promise<RegistryCleanItemResult[]>
+  listRegistryBackups: () => Promise<RegistryBackupInfo[]>
+  restoreRegistryBackup: (fileName: string) => Promise<{
+    ok: boolean
+    error?: string
+  }>
 }

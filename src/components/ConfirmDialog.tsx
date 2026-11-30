@@ -3,7 +3,8 @@ import { formatBytes } from '@/lib/format'
 
 export interface ConfirmItem {
   name: string
-  sizeBytes: number
+  /** Shown when present; registry items have no size, so it is optional. */
+  sizeBytes?: number
 }
 
 /** Confirmation dialog shown before ANY deletion. It lists exactly
@@ -28,7 +29,8 @@ export default function ConfirmDialog({
   busy: boolean
 }) {
   if (!open) return null
-  const total = items.reduce((sum, i) => sum + i.sizeBytes, 0)
+  const hasSizes = items.some((i) => i.sizeBytes !== undefined)
+  const total = items.reduce((sum, i) => sum + (i.sizeBytes ?? 0), 0)
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
       <div className="w-full max-w-md rounded-xl border border-slate-700 bg-slate-900 shadow-2xl">
@@ -55,16 +57,20 @@ export default function ConfirmDialog({
                 className="flex items-center justify-between rounded-lg bg-slate-800/70 px-3 py-2 text-sm"
               >
                 <span className="text-slate-200">{item.name}</span>
-                <span className="font-semibold text-teal-300">
-                  {formatBytes(item.sizeBytes)}
-                </span>
+                {item.sizeBytes !== undefined && (
+                  <span className="font-semibold text-teal-300">
+                    {formatBytes(item.sizeBytes)}
+                  </span>
+                )}
               </li>
             ))}
           </ul>
           <p className="mt-3 text-sm text-slate-400">{note}</p>
-          <p className="mt-2 text-sm font-semibold text-slate-100">
-            Tổng cộng sẽ dọn: {formatBytes(total)}
-          </p>
+          {hasSizes && (
+            <p className="mt-2 text-sm font-semibold text-slate-100">
+              Tổng cộng sẽ dọn: {formatBytes(total)}
+            </p>
+          )}
         </div>
         <div className="flex justify-end gap-2 border-t border-slate-800 px-5 py-4">
           <button

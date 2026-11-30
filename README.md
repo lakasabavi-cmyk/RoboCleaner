@@ -31,6 +31,7 @@ File cài đặt sẽ nằm trong `release/` (NSIS installer).
 | Phân tích ổ đĩa (Disk Analyzer) | ✅ Hoạt động thật (chỉ đọc) |
 | **Robot chạy khắp desktop** | ✅ Mới trong v0.2 |
 | **Nút bấm trên bụng robot** | ✅ Mới trong v0.3 |
+| **Chuyên gia (Registry + file hệ thống sâu)** | ✅ Mới trong v0.4 |
 | Tìm file trùng lặp | ⏳ Sắp có |
 | Ứng dụng khởi động | ⏳ Sắp có |
 | Dọn dẹp thông minh | ⏳ Sắp có |
@@ -119,6 +120,29 @@ bao giờ xóa thư mục gốc, không động vào tài liệu/ảnh/video/fil
 File đang bị khóa sẽ được bỏ qua và báo cáo. Mọi lần dọn đều ghi nhật ký
 (`%APPDATA%\RoboCleaner\logs\robocleaner.log`).
 
+### Chuyên gia — Registry + file hệ thống sâu (mới trong v0.4)
+Mục **Chuyên gia** trong sidebar, chỉ dành cho kỹ thuật viên hoặc người
+hiểu rõ kiến trúc Windows:
+
+- **Cổng cảnh báo:** mở trang lần nào cũng hiện cảnh báo đỏ trước — xóa
+  nhầm Registry có thể làm hỏng Windows. Phải bấm "Tôi hiểu rủi ro, vào
+  chế độ Chuyên gia" mới vào được.
+- **Dọn dẹp Registry (chỉ Windows):** quét chỉ-đọc, liệt kê TỪNG mục kèm
+  đường dẫn khóa đầy đủ và lý do (DLL dùng chung bị thiếu, mục gỡ cài đặt
+  lỗi, đuôi file không dùng nữa, khóa rỗng, ActiveX/COM lỗi, đường dẫn ứng
+  dụng sai). Không mục nào được tick sẵn.
+- **Sao lưu trước khi xóa (bắt buộc):** trước khi xóa khóa Registry nào,
+  RoboCleaner xuất bản sao lưu `.reg` của khóa đó (thư mục sao lưu của app).
+  Sao lưu thất bại thì mục đó KHÔNG bị xóa. Mục **Sao lưu & Khôi phục**
+  liệt kê các bản sao lưu kèm ngày giờ, bấm **Khôi phục** để nhập lại khóa
+  đã xóa (`reg import`).
+- **File hệ thống sâu:** Windows Update cleanup, memory dump, báo cáo lỗi
+  Windows, Prefetch — quét báo dung lượng, tick chọn, xác nhận rồi mới xóa,
+  dùng chung luật an toàn với Kiểm tra sức khỏe (chỉ xóa trong thư mục cho
+  phép, file bị khóa thì bỏ qua).
+- Trên Linux, mục Registry báo rõ "chỉ chạy trên Windows" và không bịa kết
+  quả quét; các hạng mục file hệ thống sâu cũng hiện "Không có trên máy này".
+
 ### Phân tích ổ đĩa
 Chọn ổ đĩa hoặc thư mục → đi bộ toàn bộ cây thư mục, thống kê theo loại
 (hình ảnh, video, tài liệu, nhạc, file nén, khác), xếp hạng theo dung lượng,
@@ -127,7 +151,10 @@ liệt kê 50 file lớn nhất. **Chỉ đọc — không xóa gì cả.**
 ## An toàn (luật cứng của v0.1)
 
 - Xóa chỉ sau khi người dùng xác nhận đúng danh sách đã chọn.
-- Không ghi registry. Không suspend process.
+- Registry chỉ được động tới trong chế độ Chuyên gia (v0.4): từng mục do
+  người dùng tick chọn, và luôn sao lưu `.reg` trước khi xóa; sao lưu thất
+  bại thì không xóa. Không ghi registry ở bất kỳ chỗ nào khác.
+  Không suspend process.
 - Mọi đường dẫn rác nằm sau một lớp platform (`backend/services/platform.ts`):
   trên Windows là đường dẫn Windows thật; trên Linux là thư mục tạm/cache
   tương đương để kiểm chứng trên máy dev.
@@ -156,6 +183,7 @@ backend/services/
   platform.ts                đường dẫn rác theo từng hệ điều hành
   scanner.ts                 đi bộ thư mục, tính dung lượng
   healthCheck.ts             quét + dọn (luật an toàn ở đây)
+  expert.ts                  chế độ Chuyên gia: file hệ thống sâu + Registry (sao lưu .reg trước khi xóa)
   diskAnalyzer.ts            phân tích ổ đĩa (chỉ đọc)
   drives.ts                  liệt kê ổ đĩa
   log.service.ts             nhật ký dọn dẹp
@@ -167,6 +195,8 @@ src/
   components/LogPanel.tsx    nhật ký hoạt động
   pages/HealthCheck.tsx      trang Kiểm tra sức khỏe
   pages/DiskAnalyzer.tsx     trang Phân tích ổ đĩa
+  pages/Expert.tsx           trang Chuyên gia (Registry + file hệ thống sâu, có cổng cảnh báo)
   pages/OverlayRobot.tsx     trang robot overlay (chạy ở #overlay)
+  pages/DockStation.tsx      trạm sạc trên taskbar (chạy ở #dock)
   pages/ComingSoon.tsx       trang giữ chỗ cho tính năng sau
 ```

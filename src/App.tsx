@@ -2,10 +2,11 @@ import { useEffect, useState } from 'react'
 import Sidebar, { type PageId } from '@/components/Sidebar'
 import HealthCheck from '@/pages/HealthCheck'
 import DiskAnalyzer from '@/pages/DiskAnalyzer'
+import Expert from '@/pages/Expert'
 import ComingSoon from '@/pages/ComingSoon'
 
 const COMING_SOON: Record<
-  Exclude<PageId, 'health' | 'analyzer'>,
+  Exclude<PageId, 'health' | 'analyzer' | 'expert'>,
   { title: string; description: string; points: string[] }
 > = {
   duplicates: {
@@ -90,7 +91,7 @@ export default function App() {
   }
 
   const coming = (page as keyof typeof COMING_SOON) in COMING_SOON
-    ? COMING_SOON[page as Exclude<PageId, 'health' | 'analyzer'>]
+    ? COMING_SOON[page as Exclude<PageId, 'health' | 'analyzer' | 'expert'>]
     : null
 
   return (
@@ -106,6 +107,7 @@ export default function App() {
       <main className="min-w-0 flex-1 overflow-y-auto p-5">
         {page === 'health' && <HealthCheck />}
         {page === 'analyzer' && <DiskAnalyzer />}
+        {page === 'expert' && <Expert />}
         {coming && (
           <ComingSoon
             title={coming.title}
