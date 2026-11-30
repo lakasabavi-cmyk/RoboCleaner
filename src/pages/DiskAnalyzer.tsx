@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { FolderOpen, HardDrive, Play } from 'lucide-react'
 import RobotMap, { type RoomView } from '@/components/RobotMap'
 import { formatBytes, formatCount, formatDuration } from '@/lib/format'
+import { useLanguage } from '@/lib/i18n'
 import type {
   AnalyzeProgress,
   DiskAnalysisResult,
@@ -18,17 +19,17 @@ const CATEGORY_META: { id: DiskCategoryId; color: string }[] = [
   { id: 'other', color: '#94a3b8' },
 ]
 
-const CATEGORY_NAMES: Record<DiskCategoryId, string> = {
-  images: 'Hình ảnh',
-  video: 'Video',
-  documents: 'Tài liệu',
-  music: 'Nhạc',
-  archives: 'File nén / ảnh đĩa',
-  other: 'Khác',
-}
-
 export default function DiskAnalyzer() {
   const api = window.electronAPI
+  const { t, lang } = useLanguage()
+  const CATEGORY_NAMES: Record<DiskCategoryId, string> = {
+    images: t('disk.cat.images'),
+    video: t('disk.cat.video'),
+    documents: t('disk.cat.documents'),
+    music: t('disk.cat.music'),
+    archives: t('disk.cat.archives'),
+    other: t('disk.cat.other'),
+  }
   const [drives, setDrives] = useState<DriveInfo[]>([])
   const [root, setRoot] = useState('')
   const [analyzing, setAnalyzing] = useState(false)
@@ -36,9 +37,7 @@ export default function DiskAnalyzer() {
   const [progress, setProgress] = useState<AnalyzeProgress | null>(null)
   const [activeRoomId, setActiveRoomId] = useState<string | null>(null)
   const [progressById, setProgressById] = useState<Record<string, number>>({})
-  const [statusText, setStatusText] = useState(
-    'Chọn ổ đĩa hoặc thư mục rồi bấm “Phân tích” — tính năng này chỉ đọc, không xóa gì cả.'
-  )
+  const [statusText, setStatusText] = useState(t('disk.statusIdle'))
   const [error, setError] = useState<string | null>(null)
   const roamIndex = useRef(0)
 
@@ -88,7 +87,7 @@ export default function DiskAnalyzer() {
         return {
           id: meta.id,
           label: CATEGORY_NAMES[meta.id],
-          detail: analyzing ? 'Đang phân tích…' : 'Chưa phân tích',
+          detail: analyzing ? t('disk.roomAnalyzing') : t('disk.roomNotAnalyzed'),
           state: (activeRoomId === meta.id && analyzing
             ? 'cleaning'
             : 'dirty') as RoomView['state'],
@@ -105,7 +104,9 @@ export default function DiskAnalyzer() {
         progress: 1,
       }
     })
-  }, [result, analyzing, activeRoomId, progressById])
+    // Recompute when the language changes so room labels follow it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [result, analyzing, activeRoomId, progressById, lang])
 
   const runAnalyze = async () => {
     if (!api || !root || analyzing) return
@@ -114,22 +115,31 @@ export default function DiskAnalyzer() {
     setResult(null)
     setProgress(null)
     setProgressById({})
-    setStatusText(`Robot đang đi đo từng phòng trong ${root}…`)
+    setStatusText(t('disk.statusWorking', { root }))
     const unsub = api.onAnalyzeProgress((update) => {
       setProgress(update)
       setStatusText(
-        `Đang phân tích ${root} — đã đọc ${formatCount(update.filesScanned)} file (${formatBytes(update.bytesSoFar)})…`
+        t('disk.statusProgress', {
+          root,
+          files: formatCount(update.filesScanned),
+          bytes: formatBytes(update.bytesSoFar),
+        })
       )
     })
     try {
       const res = await api.analyzeDisk(root)
       setResult(res)
       setStatusText(
-        `Xong trong ${formatDuration(res.durationMs)}: ${formatBytes(res.totalBytes)} trong ${formatCount(res.fileCount)} file${res.truncated ? ' (đã dừng ở giới hạn quét)' : ''}.`
+        t('disk.statusDone', {
+          duration: formatDuration(res.durationMs),
+          total: formatBytes(res.totalBytes),
+          files: formatCount(res.fileCount),
+          truncated: res.truncated ? t('disk.statusDoneTrunc') : '',
+        })
       )
     } catch (err) {
       setError((err as Error).message)
-      setStatusText('Phân tích lỗi — thử chọn thư mục khác.')
+      setStatusText(t('disk.statusError'))
     } finally {
       setAnalyzing(false)
       setActiveRoomId(null)
@@ -149,10 +159,9 @@ export default function DiskAnalyzer() {
     <div className="space-y-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-xl font-bold text-slate-100">Phân tích ổ đĩa</h1>
+          <h1 className="text-xl font-bold text-slate-100">{t('disk.title')}</h1>
           <p className="mt-1 max-w-2xl text-sm text-slate-400">
-            Thống kê dung lượng từng loại dữ liệu đang chiếm dụng trên ổ cứng —
-            hình ảnh, video, tài liệu, nhạc, file nén. Chỉ đọc, không xóa gì cả.
+            {t('disk.desc')}
           </p>
         </div>
         <button
@@ -162,7 +171,7 @@ export default function DiskAnalyzer() {
           className="flex items-center gap-2 rounded-lg bg-teal-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-teal-500 disabled:cursor-not-allowed disabled:opacity-50"
         >
           <Play size={16} />
-          {analyzing ? 'Đang phân tích…' : 'Phân tích'}
+          {analyzing ? t('disk.analyzing') : t('disk.analyze')}
         </button>
       </div>
 
@@ -178,12 +187,12 @@ export default function DiskAnalyzer() {
             <option key={d.path} value={d.path}>
               {d.label}
               {typeof d.totalBytes === 'number'
-                ? ` — ${formatBytes(d.totalBytes)} (trống ${formatBytes(d.freeBytes ?? 0)})`
+                ? ` — ${formatBytes(d.totalBytes)} (${t('disk.driveFree')} ${formatBytes(d.freeBytes ?? 0)})`
                 : ''}
             </option>
           ))}
           {root && !drives.some((d) => d.path === root) && (
-            <option value={root}>{root} (thư mục đã chọn)</option>
+            <option value={root}>{t('disk.folderChosen', { path: root })}</option>
           )}
         </select>
         <button
@@ -193,7 +202,7 @@ export default function DiskAnalyzer() {
           className="flex items-center gap-2 rounded-lg border border-slate-600 px-3 py-2 text-sm font-medium text-slate-200 hover:bg-slate-800 disabled:opacity-50"
         >
           <FolderOpen size={15} />
-          Chọn thư mục…
+          {t('disk.chooseFolder')}
         </button>
       </div>
 
@@ -212,8 +221,10 @@ export default function DiskAnalyzer() {
 
       {analyzing && progress && (
         <div className="rounded-xl border border-slate-700 bg-slate-900/60 px-4 py-3 text-sm text-slate-300">
-          Đã đọc {formatCount(progress.filesScanned)} file ·{' '}
-          {formatBytes(progress.bytesSoFar)}
+          {t('disk.progressLine', {
+            files: formatCount(progress.filesScanned),
+            bytes: formatBytes(progress.bytesSoFar),
+          })}
           {progress.currentDir && (
             <span className="text-slate-500"> · {progress.currentDir}</span>
           )}
@@ -224,14 +235,16 @@ export default function DiskAnalyzer() {
         <>
           <div className="rounded-xl border border-slate-700 bg-slate-900/60 px-4 py-3">
             <div className="text-sm text-slate-300">
-              Tổng cộng:{' '}
+              {t('disk.total')}{' '}
               <span className="font-bold text-teal-300">{formatBytes(total)}</span>
               {' · '}
-              {formatCount(result.fileCount)} file trong{' '}
-              {formatCount(result.dirCount)} thư mục
+              {t('disk.filesInDirs', {
+                files: formatCount(result.fileCount),
+                dirs: formatCount(result.dirCount),
+              })}
               {result.skippedEntries > 0 &&
-                ` · ${formatCount(result.skippedEntries)} mục không đọc được đã bỏ qua`}
-              {result.truncated && ' · đã dừng ở giới hạn 1.000.000 file'}
+                t('disk.skipped', { count: formatCount(result.skippedEntries) })}
+              {result.truncated && t('disk.truncatedNote')}
             </div>
             <div className="mt-3 flex h-4 w-full overflow-hidden rounded-full bg-slate-800">
               {result.categories.map((c) => {
@@ -241,7 +254,7 @@ export default function DiskAnalyzer() {
                 return (
                   <div
                     key={c.id}
-                    title={`${c.name}: ${formatBytes(c.sizeBytes)}`}
+                    title={`${CATEGORY_NAMES[c.id]}: ${formatBytes(c.sizeBytes)}`}
                     style={{ width: `${pct}%`, backgroundColor: color }}
                   />
                 )
@@ -258,7 +271,7 @@ export default function DiskAnalyzer() {
                 return (
                   <li key={c.id} className="px-4 py-3">
                     <div className="flex items-center justify-between text-sm">
-                      <span className="font-medium text-slate-100">{c.name}</span>
+                      <span className="font-medium text-slate-100">{CATEGORY_NAMES[c.id]}</span>
                       <span className="font-bold text-slate-100">
                         {formatBytes(c.sizeBytes)}
                         <span className="ml-2 text-xs font-normal text-slate-500">
@@ -280,7 +293,7 @@ export default function DiskAnalyzer() {
 
           <div className="rounded-xl border border-slate-700 bg-slate-900/60">
             <div className="border-b border-slate-800 px-4 py-2.5 text-sm font-semibold text-slate-200">
-              File lớn nhất ({result.topFiles.length})
+              {t('disk.largest', { count: result.topFiles.length })}
             </div>
             <ul className="max-h-64 divide-y divide-slate-800 overflow-y-auto">
               {result.topFiles.map((f) => (
@@ -298,7 +311,7 @@ export default function DiskAnalyzer() {
               ))}
               {result.topFiles.length === 0 && (
                 <li className="px-4 py-3 text-sm text-slate-500">
-                  Không tìm thấy file nào.
+                  {t('disk.noFiles')}
                 </li>
               )}
             </ul>

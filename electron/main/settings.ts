@@ -6,7 +6,11 @@ import fs from 'node:fs'
 import path from 'node:path'
 import type { RobotSettings } from '../../src/types/ipc'
 
-const DEFAULTS: RobotSettings = { desktopRobot: true, dustbinBytes: 0 }
+const DEFAULTS: RobotSettings = {
+  desktopRobot: true,
+  dustbinBytes: 0,
+  language: 'en',
+}
 
 function settingsPath(): string {
   return path.join(app.getPath('userData'), 'settings.json')

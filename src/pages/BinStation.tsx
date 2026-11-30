@@ -13,9 +13,11 @@
 
 import { useEffect, useState } from 'react'
 import { FileText, Recycle } from 'lucide-react'
+import { LanguageProvider, useLanguage } from '@/lib/i18n'
 import type { RobotOverlayState } from '@/types/ipc'
 
-export default function BinStation() {
+function BinStationInner() {
+  const { t } = useLanguage()
   const [receiving, setReceiving] = useState(false)
 
   useEffect(() => {
@@ -39,11 +41,7 @@ export default function BinStation() {
         overflow: 'hidden',
       }}
       role="img"
-      aria-label={
-        receiving
-          ? 'Thùng rác — robot đang xả rác vào'
-          : 'Thùng rác — trạm xả của robot'
-      }
+      aria-label={receiving ? t('bin.ariaReceiving') : t('bin.ariaIdle')}
     >
       {/* Falling file chips — only while the robot is emptying. */}
       {receiving && (
@@ -161,8 +159,16 @@ export default function BinStation() {
           color: receiving ? '#5eead4' : '#64748b',
         }}
       >
-        {receiving ? 'Đang nhận rác…' : 'Thùng rác'}
+        {receiving ? t('bin.receiving') : t('bin.idle')}
       </div>
     </div>
+  )
+}
+
+export default function BinStation() {
+  return (
+    <LanguageProvider>
+      <BinStationInner />
+    </LanguageProvider>
   )
 }

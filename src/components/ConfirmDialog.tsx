@@ -1,5 +1,6 @@
 import { AlertTriangle, X } from 'lucide-react'
 import { formatBytes } from '@/lib/format'
+import { useLanguage } from '@/lib/i18n'
 
 export interface ConfirmItem {
   name: string
@@ -28,6 +29,8 @@ export default function ConfirmDialog({
   onCancel: () => void
   busy: boolean
 }) {
+  // Hook first: the early return below must not come before it.
+  const { t } = useLanguage()
   if (!open) return null
   const hasSizes = items.some((i) => i.sizeBytes !== undefined)
   const total = items.reduce((sum, i) => sum + (i.sizeBytes ?? 0), 0)
@@ -44,7 +47,7 @@ export default function ConfirmDialog({
             onClick={onCancel}
             disabled={busy}
             className="rounded p-1 text-slate-400 hover:bg-slate-800 hover:text-slate-100"
-            aria-label="Đóng"
+            aria-label={t('confirm.close')}
           >
             <X size={18} />
           </button>
@@ -68,7 +71,7 @@ export default function ConfirmDialog({
           <p className="mt-3 text-sm text-slate-400">{note}</p>
           {hasSizes && (
             <p className="mt-2 text-sm font-semibold text-slate-100">
-              Tổng cộng sẽ dọn: {formatBytes(total)}
+              {t('confirm.total', { total: formatBytes(total) })}
             </p>
           )}
         </div>
@@ -79,7 +82,7 @@ export default function ConfirmDialog({
             disabled={busy}
             className="rounded-lg border border-slate-600 px-4 py-2 text-sm font-medium text-slate-200 hover:bg-slate-800 disabled:opacity-50"
           >
-            Hủy
+            {t('confirm.cancel')}
           </button>
           <button
             type="button"
@@ -87,7 +90,7 @@ export default function ConfirmDialog({
             disabled={busy}
             className="rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-500 disabled:opacity-50"
           >
-            {busy ? 'Đang dọn…' : confirmLabel}
+            {busy ? t('confirm.cleaning') : confirmLabel}
           </button>
         </div>
       </div>

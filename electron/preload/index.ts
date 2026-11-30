@@ -9,6 +9,7 @@ import type {
   ExpertFileResult,
   HealthScanProgress,
   JunkCategoryId,
+  Language,
   NavigatePayload,
   RegistryBackupInfo,
   RegistryCleanItemResult,
@@ -55,8 +56,15 @@ export const preload = {
   setDesktopRobot: (visible: boolean): Promise<RobotSettings> =>
     ipcRenderer.invoke('robot:setDesktop', visible),
 
-  setOverlayInteractive: (interactive: boolean): Promise<boolean> =>
-    ipcRenderer.invoke('robot:setInteractive', interactive),
+  // Language (v0.6): persist + broadcast to every window.
+  setLanguage: (language: Language): Promise<RobotSettings> =>
+    ipcRenderer.invoke('robot:setLanguage', language),
+
+  onLanguageChange: (callback: (payload: { language: Language }) => void) =>
+    subscribe<{ language: Language }>('app:language', callback),
+
+  setDockInteractive: (interactive: boolean): Promise<boolean> =>
+    ipcRenderer.invoke('robot:setDockInteractive', interactive),
 
   robotAction: (action: RobotAction): Promise<RobotActionResult> =>
     ipcRenderer.invoke('robot:action', action),

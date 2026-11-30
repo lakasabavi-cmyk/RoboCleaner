@@ -10,6 +10,7 @@
 import { useEffect, useState } from 'react'
 import { Trash2 } from 'lucide-react'
 import { formatBytes } from '@/lib/format'
+import { useLanguage } from '@/lib/i18n'
 import type { DustbinLevel, EmptyDustbinResult } from '@/types/ipc'
 
 export default function DustbinMeter({
@@ -19,6 +20,7 @@ export default function DustbinMeter({
   level: DustbinLevel | null
   onEmpty: () => Promise<EmptyDustbinResult>
 }) {
+  const { t } = useLanguage()
   const [busy, setBusy] = useState(false)
   const [note, setNote] = useState<string | null>(null)
 
@@ -48,7 +50,7 @@ export default function DustbinMeter({
       const result = await onEmpty()
       if (!result.ok && result.reason) setNote(result.reason)
     } catch {
-      setNote('Không xả được — thử lại sau.')
+      setNote(t('dustbin.failNote'))
     } finally {
       setBusy(false)
     }
@@ -59,7 +61,7 @@ export default function DustbinMeter({
       <div className="flex items-center justify-between gap-2 text-sm text-slate-200">
         <span className="flex items-center gap-2">
           <Trash2 size={16} className="shrink-0 text-teal-300" />
-          Thùng rác của robot
+          {t('dustbin.title')}
         </span>
         <span className="whitespace-nowrap text-xs text-slate-400">
           {formatBytes(levelBytes)} / {formatBytes(capacityBytes)}
@@ -72,7 +74,7 @@ export default function DustbinMeter({
         aria-valuenow={Math.round(percent * 100)}
         aria-valuemin={0}
         aria-valuemax={100}
-        aria-label="Mức đầy thùng rác của robot"
+        aria-label={t('dustbin.aria')}
       >
         <div
           className={`h-full rounded-full transition-all duration-500 ${
@@ -88,10 +90,10 @@ export default function DustbinMeter({
       <div className="mt-2 flex items-center justify-between gap-2">
         <p className="text-[11px] leading-snug text-slate-500">
           {emptying
-            ? 'Robot đang đi xả rác…'
+            ? t('dustbin.emptying')
             : full
-              ? 'Đã đầy — robot sẽ tự đi xả khi xong việc.'
-              : 'Đầy 500 MB thì robot tự chạy ra thùng rác để xả.'}
+              ? t('dustbin.full')
+              : t('dustbin.hint')}
         </p>
         <button
           type="button"
@@ -103,7 +105,7 @@ export default function DustbinMeter({
               : 'bg-teal-500/15 text-teal-300 hover:bg-teal-500/25'
           }`}
         >
-          {emptying ? 'Đang xả…' : 'Xả rác'}
+          {emptying ? t('dustbin.emptyingBtn') : t('dustbin.emptyBtn')}
         </button>
       </div>
       {note && (

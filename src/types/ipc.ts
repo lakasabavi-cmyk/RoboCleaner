@@ -148,15 +148,21 @@ export interface RobotOverlayState {
   lidOpen: number
 }
 
+/** UI language (v0.6): 'en' is the default, 'vi' is Tiếng Việt. */
+export type Language = 'en' | 'vi'
+
 export interface RobotSettings {
   /** "Robot chạy khắp desktop" toggle — default ON. */
   desktopRobot: boolean
   /** Bytes of trash sitting in the robot's dustbin (v0.5) — grows
    *  with every clean, resets to 0 when the robot empties itself. */
   dustbinBytes: number
+  /** UI language for the whole app (v0.6) — 'en' by default. */
+  language: Language
 }
 
-/** The four buttons on the desktop robot's belly (v0.3). */
+/** The four buttons on the charging dock (v0.6; they sat on the
+ *  robot's belly in v0.3–v0.5, which crowded the body). */
 export type RobotAction =
   | 'settings'
   | 'quick-clean'
@@ -272,11 +278,18 @@ export interface RoboCleanerAPI {
   getLogTail: () => Promise<string[]>
   getRobotSettings: () => Promise<RobotSettings>
   setDesktopRobot: (visible: boolean) => Promise<RobotSettings>
-  /** Hover activation for the overlay buttons (v0.3): true while the
-   *  pointer is over a button (window becomes clickable), false
+  /** Persist the UI language (v0.6): the main process saves it,
+   *  rebuilds the menu/tray, and broadcasts it to every window. */
+  setLanguage: (language: Language) => Promise<RobotSettings>
+  /** Fired on every window when the language changes (v0.6). */
+  onLanguageChange: (
+    callback: (payload: { language: Language }) => void
+  ) => () => void
+  /** Hover activation for the dock buttons (v0.6): true while the
+   *  pointer is over a button (dock window becomes clickable), false
    *  everywhere else (window is click-through again). */
-  setOverlayInteractive: (interactive: boolean) => Promise<boolean>
-  /** One of the four buttons on the robot's belly (v0.3). */
+  setDockInteractive: (interactive: boolean) => Promise<boolean>
+  /** One of the four buttons on the charging dock (v0.6). */
   robotAction: (action: RobotAction) => Promise<RobotActionResult>
   /** A Smart Clean suggestion left over for the Health Check page
    *  (consumed once — returns null afterwards). */

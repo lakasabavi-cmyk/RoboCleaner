@@ -1,3 +1,15 @@
+// Number/date formatting. The locale follows the UI language
+// (v0.6): set by the LanguageProvider in src/lib/i18n.ts. The main
+// process never sets it, so log lines keep the Vietnamese format.
+
+import type { Language } from '@/types/ipc'
+
+let locale: Language = 'en'
+
+export function setNumberLocale(lang: Language): void {
+  locale = lang
+}
+
 export function formatBytes(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes < 0) return '0 B'
   if (bytes === 0) return '0 B'
@@ -13,13 +25,22 @@ export function formatBytes(bytes: number): string {
 }
 
 export function formatCount(n: number): string {
-  return n.toLocaleString('vi-VN')
+  return n.toLocaleString(locale === 'vi' ? 'vi-VN' : 'en-US')
 }
 
 export function formatDuration(ms: number): string {
   const s = Math.round(ms / 1000)
-  if (s < 60) return `${s} giây`
+  if (s < 60)
+    return locale === 'vi' ? `${s} giây` : s === 1 ? '1 sec' : `${s} sec`
   const m = Math.floor(s / 60)
   const rest = s % 60
-  return `${m} phút ${rest} giây`
+  return locale === 'vi'
+    ? `${m} phút ${rest} giây`
+    : `${m} min ${rest} sec`
+}
+
+export function formatDateTime(iso: string): string {
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return iso
+  return d.toLocaleString(locale === 'vi' ? 'vi-VN' : 'en-US')
 }

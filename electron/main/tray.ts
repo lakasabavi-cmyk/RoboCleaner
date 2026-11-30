@@ -11,6 +11,7 @@
 import { Menu, Tray, nativeImage } from 'electron'
 import path from 'path'
 import { LogService } from '../../backend/services/log.service'
+import type { Language } from '../../src/types/ipc'
 
 export interface TrayCallbacks {
   /** Toggle the desktop robot; returns the new visibility. */
@@ -27,10 +28,35 @@ export interface TrayHandle {
   tray: Tray
   /** Rebuild the menu (e.g. after the robot toggle changes). */
   refresh: () => void
+  /** Switch the menu language (v0.6). */
+  setLanguage: (lang: Language) => void
 }
 
-export function createTray(callbacks: TrayCallbacks): TrayHandle | null {
+// Tray menu labels follow the UI language (v0.6).
+const TRAY_STRINGS: Record<
+  Language,
+  { toggle: string; open: string; quit: string; tooltip: string }
+> = {
+  en: {
+    toggle: 'Show/Hide robot',
+    open: 'Open RoboCleaner',
+    quit: 'Quit',
+    tooltip: 'RoboCleaner — Windows junk-cleaning robot',
+  },
+  vi: {
+    toggle: 'Hiện/Ẩn robot',
+    open: 'Mở RoboCleaner',
+    quit: 'Thoát',
+    tooltip: 'RoboCleaner — Robot dọn rác Windows',
+  },
+}
+
+export function createTray(
+  callbacks: TrayCallbacks,
+  initialLanguage: Language = 'en'
+): TrayHandle | null {
   let tray: Tray
+  let language: Language = initialLanguage
   try {
     const iconPath = path.join(__dirname, '../../assets/tray.png')
     let image = nativeImage.createFromPath(iconPath)
@@ -44,12 +70,13 @@ export function createTray(callbacks: TrayCallbacks): TrayHandle | null {
     return null
   }
 
-  tray.setToolTip('RoboCleaner — Robot dọn rác Windows')
+  tray.setToolTip(TRAY_STRINGS[language].tooltip)
 
   const refresh = () => {
+    const s = TRAY_STRINGS[language]
     const menu = Menu.buildFromTemplate([
       {
-        label: 'Hiện/Ẩn robot',
+        label: s.toggle,
         type: 'checkbox',
         checked: callbacks.isRobotVisible(),
         click: () => {
@@ -57,9 +84,9 @@ export function createTray(callbacks: TrayCallbacks): TrayHandle | null {
           refresh()
         },
       },
-      { label: 'Mở RoboCleaner', click: () => callbacks.onShowApp() },
+      { label: s.open, click: () => callbacks.onShowApp() },
       { type: 'separator' },
-      { label: 'Thoát', click: () => callbacks.onQuit() },
+      { label: s.quit, click: () => callbacks.onQuit() },
     ])
     tray.setContextMenu(menu)
   }
@@ -68,5 +95,12 @@ export function createTray(callbacks: TrayCallbacks): TrayHandle | null {
   // Single click on the tray icon brings the main window back.
   tray.on('click', () => callbacks.onShowApp())
 
-  return { tray, refresh }
+  return {
+    tray,
+    refresh,
+    setLanguage: (lang: Language) => {
+      language = lang
+      tray.setToolTip(TRAY_STRINGS[language].tooltip)
+    },
+  }
 }
