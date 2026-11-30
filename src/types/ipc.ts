@@ -11,8 +11,24 @@ export type JunkCategoryId =
   | 'thumbnails'
   | 'logs'
 
+/** Context-scan junk groups (v0.7): junk file types inside the folder
+ *  the user is looking at. These ids never appear in the fixed
+ *  Health Check set — the main process routes them to the context
+ *  cleaner instead (see contextScan.ts). */
+export type ContextCategoryId =
+  | 'ctxTmp'
+  | 'ctxLog'
+  | 'ctxBak'
+  | 'ctxThumbs'
+  | 'ctxCache'
+
+/** Any category id a scan result / clean result can carry. */
+export type ScanResultId = JunkCategoryId | ContextCategoryId
+
 export interface JunkCategoryInfo {
-  id: JunkCategoryId
+  /** A Health Check id, or a context-scan id (ctx*) for results that
+   *  come from the context scan. */
+  id: ScanResultId
   /** Vietnamese display name, e.g. "Bộ nhớ tạm Windows". */
   name: string
   description: string
@@ -32,7 +48,7 @@ export interface ScanCategoryResult extends JunkCategoryInfo {
 export type HealthPhase = 'scanning' | 'done'
 
 export interface HealthScanProgress {
-  categoryId: JunkCategoryId
+  categoryId: ScanResultId
   phase: HealthPhase
   sizeBytes?: number
   fileCount?: number
@@ -40,7 +56,7 @@ export interface HealthScanProgress {
 }
 
 export interface CleanResult {
-  categoryId: JunkCategoryId
+  categoryId: ScanResultId
   freedBytes: number
   deletedFiles: number
   skippedFiles: number
@@ -50,7 +66,7 @@ export interface CleanResult {
 export type CleanPhase = 'cleaning' | 'done'
 
 export interface CleanProgress {
-  categoryId: JunkCategoryId
+  categoryId: ScanResultId
   phase: CleanPhase
   freedBytes?: number
   deletedFiles?: number
@@ -267,12 +283,47 @@ export interface RegistryBackupInfo {
 }
 
 
+/** --- Context-aware scan (v0.7): "scan where I am looking" --------- */
+
+/** Browsers the foreground detection knows by process name. Only
+ *  chrome/edge have a cache category in the app. */
+export type ContextBrowserId =
+  | 'chrome'
+  | 'edge'
+  | 'firefox'
+  | 'brave'
+  | 'opera'
+  | 'vivaldi'
+
+/** What the user is looking at, as detected on Windows. */
+export interface ForegroundContext {
+  /** False on non-Windows — there is no foreground window to detect,
+   *  so the UI must say so instead of inventing a context. */
+  supported: boolean
+  kind: 'folder' | 'browser' | 'unknown'
+  /** Folder to scan when kind is 'folder' (Explorer folder, or the
+   *  Desktop when the desktop is in front). */
+  path?: string
+  /** Browser key when kind is 'browser'. */
+  browser?: ContextBrowserId
+  /** Foreground process name when kind is 'unknown' (for the
+   *  "fell back to the default scan" message). */
+  processName?: string
+  /** Platform string when supported is false (for the Windows-only
+   *  message, e.g. 'linux'). */
+  platform?: string
+  /** True when the detected browser has no cache category in the app
+   *  (e.g. Firefox) — the UI falls back to the default scan. */
+  browserUnsupported?: boolean
+  error?: string
+}
+
 /** The API the preload script exposes to the renderer as window.electronAPI. */
 export interface RoboCleanerAPI {
   getAppInfo: () => Promise<AppInfo>
   getDrives: () => Promise<DriveInfo[]>
   scanHealth: () => Promise<ScanCategoryResult[]>
-  cleanHealth: (categoryIds: JunkCategoryId[]) => Promise<CleanResult[]>
+  cleanHealth: (categoryIds: ScanResultId[]) => Promise<CleanResult[]>
   analyzeDisk: (rootPath: string) => Promise<DiskAnalysisResult>
   selectFolder: () => Promise<{ canceled: boolean; path?: string }>
   getLogTail: () => Promise<string[]>
@@ -321,6 +372,19 @@ export interface RoboCleanerAPI {
   onDustbinLevel: (
     callback: (level: DustbinLevel) => void
   ) => () => void
+  /** --- Context-aware scan (v0.7) --- */
+  /** Detect what the user is looking at (Windows-only). The main
+   *  process briefly minimizes its own window first, so the detected
+   *  window is the one underneath — the one the user was looking at
+   *  before opening the app. */
+  detectContext: () => Promise<ForegroundContext>
+  /** Scan one folder tree for junk file types only (the context the
+   *  user is looking at). Platform-independent. */
+  scanContextFolder: (folderPath: string) => Promise<ScanCategoryResult[]>
+  /** Scan only one browser's cache categories. */
+  scanContextBrowser: (
+    browser: 'chrome' | 'edge'
+  ) => Promise<ScanCategoryResult[]>
   /** --- Expert mode (v0.4) --- */
   scanExpertFiles: () => Promise<ExpertFileResult[]>
   cleanExpertFiles: (

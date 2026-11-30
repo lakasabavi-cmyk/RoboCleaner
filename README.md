@@ -107,6 +107,47 @@ nút ở cuối thanh sidebar.
 Lưu ý: các dòng trong **nhật ký hoạt động** vẫn viết bằng tiếng Việt —
 đó là bản ghi chẩn đoán, không dịch theo ngôn ngữ giao diện.
 
+### Quét chỗ tôi đang xem — quét theo ngữ cảnh (mới trong v0.7)
+
+Nút **Quét chỗ tôi đang xem** nằm cạnh nút **Quét ngay** trên trang Kiểm
+tra sức khỏe. Thay vì luôn quét bộ hạng mục cố định, nó quét rác trong
+đúng thứ bạn đang nhìn:
+
+- **Đang mở một thư mục trong Explorer** → quét chính thư mục đó (cả thư
+  mục con): mở `C:\` thì quét nguyên ổ C, mở `C:\Windows` thì chỉ quét
+  `C:\Windows`. Chỉ tìm file rác theo loại: `*.tmp` và `~$*` (file tạm
+  Office), `*.log`, `*.bak`, `thumbs.db`, `*.cache` — nhóm thành 5 hạng
+  mục, dùng chung giao diện kết quả / tick chọn / xác nhận / dọn của
+  Kiểm tra sức khỏe.
+- **Đang ở màn hình Desktop** → quét thư mục Desktop.
+- **Đang dùng trình duyệt** → chỉ quét cache của đúng trình duyệt đó
+  (Chrome → cache Chrome, Edge → cache Edge). Firefox / Brave / Opera
+  chưa có hạng mục cache trong app — app nói rõ điều đó rồi **quét mặc
+  định** (Kiểm tra sức khỏe) thay vì bịa kết quả.
+- **Cửa sổ khác (Notepad, Word, app lạ…)** → không nhận diện được, app
+  báo rõ tên tiến trình rồi **quét mặc định**.
+
+Trước khi quét, một dòng trạng thái xanh luôn cho biết **đang quét cái
+gì**: "Đang quét: thư mục C:\Users\Admin\Desktop", "Đang quét: cache của
+Chrome", hoặc "Không nhận diện được cửa sổ — quét mặc định".
+
+Cách nhận diện (chỉ Windows): PowerShell đọc cửa sổ foreground
+(`GetForegroundWindow` + `GetWindowThreadProcessId`), và khi đó là
+Explorer thì hỏi `Shell.Application` COM để lấy đường dẫn thư mục của
+đúng cửa sổ đó. **Lưu ý:** nút bấm nằm trong cửa sổ app, nên lúc bấm thì
+chính app đang là cửa sổ foreground — app tự **thu nhỏ cửa sổ của mình
+một lát** để nhìn thấy cửa sổ phía dưới (cửa sổ bạn đang xem trước khi
+mở app), nhận diện xong thì mở lại cửa sổ ngay. Trên Linux, nút vẫn
+bấm được nhưng báo rõ "chỉ chạy trên Windows" và không quét gì cả.
+
+An toàn khi dọn: chỉ xóa file rác đúng loại kể trên, không bao giờ xóa
+chính thư mục ngữ cảnh, không theo symlink/junction, file bị khóa thì
+bỏ qua — cùng luật với Kiểm tra sức khỏe. Quét và dọn đếm cùng một
+tập file nên hai con số luôn khớp nhau (quét không đếm những chỗ mà
+dọn không được vào, ví dụ thư mục hệ thống được bảo vệ). Dung lượng
+dọn được cũng cộng vào thùng rác của robot như mọi lần dọn khác, và
+robot vẫn đi quét trong lúc quét theo ngữ cảnh chạy.
+
 ### Trạm sạc + mắt biết biểu cảm (mới trong v0.3.2)
 - **Trạm sạc:** một dock sạc nhỏ cố định ngay trên thanh taskbar (góc
   dưới-phải màn hình). Khi chưa quét và khi quét xong, robot tự quay về

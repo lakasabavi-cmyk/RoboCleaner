@@ -118,6 +118,27 @@ const en: Dict = {
   'health.cat.thumbnails': 'Thumbnail Cache',
   'health.cat.logs': 'Log Files',
 
+  // ---- Context-aware scan (v0.7) ----
+  'health.contextScan': 'Scan where I am looking',
+  'health.contextDetecting': 'Looking at the window in front…',
+  'health.ctx.windowsOnly':
+    'Context scan only runs on Windows — this machine ({platform}) has no foreground window to detect, so there is nothing to scan.',
+  'health.ctx.scanningFolder': 'Scanning: folder {path}',
+  'health.ctx.scannedFolder': 'Scanned: folder {path}',
+  'health.ctx.scanningBrowser': 'Scanning: {browser} cache',
+  'health.ctx.scannedBrowser': 'Scanned: {browser} cache',
+  'health.ctx.unknownFallback':
+    'Could not tell what window is in front ({process}) — running the default Health Check scan instead.',
+  'health.ctx.browserUnsupported':
+    '{browser} has no cache category in the app yet — running the default Health Check scan instead.',
+  'health.ctx.detectError': 'Could not detect the foreground window: {error}',
+  'health.ctx.scanError': 'Context scan failed: {error}',
+  'health.ctxCat.tmp': 'Temp files in this folder',
+  'health.ctxCat.log': 'Log files in this folder',
+  'health.ctxCat.bak': 'Backup files in this folder',
+  'health.ctxCat.thumbs': 'Thumbnail database in this folder',
+  'health.ctxCat.cache': 'Cache files in this folder',
+
   // ---- Disk Analyzer ----
   'disk.title': 'Disk Analyzer',
   'disk.desc':
@@ -429,6 +450,27 @@ const vi: Dict = {
   'health.cat.edgeCache': 'Cache Edge',
   'health.cat.thumbnails': 'Cache hình thu nhỏ',
   'health.cat.logs': 'File nhật ký (log)',
+
+  // ---- Quét theo ngữ cảnh (v0.7) ----
+  'health.contextScan': 'Quét chỗ tôi đang xem',
+  'health.contextDetecting': 'Đang nhìn cửa sổ phía trước…',
+  'health.ctx.windowsOnly':
+    'Quét theo ngữ cảnh chỉ chạy trên Windows — máy này ({platform}) không có cửa sổ foreground để nhận diện nên không có gì để quét.',
+  'health.ctx.scanningFolder': 'Đang quét: thư mục {path}',
+  'health.ctx.scannedFolder': 'Đã quét: thư mục {path}',
+  'health.ctx.scanningBrowser': 'Đang quét: cache của {browser}',
+  'health.ctx.scannedBrowser': 'Đã quét: cache của {browser}',
+  'health.ctx.unknownFallback':
+    'Không nhận diện được cửa sổ đang mở ({process}) — quét mặc định (Kiểm tra sức khỏe).',
+  'health.ctx.browserUnsupported':
+    '{browser} chưa có hạng mục cache trong app — quét mặc định (Kiểm tra sức khỏe).',
+  'health.ctx.detectError': 'Không nhận diện được cửa sổ foreground: {error}',
+  'health.ctx.scanError': 'Quét theo ngữ cảnh lỗi: {error}',
+  'health.ctxCat.tmp': 'File tạm trong thư mục này',
+  'health.ctxCat.log': 'File log trong thư mục này',
+  'health.ctxCat.bak': 'File sao lưu trong thư mục này',
+  'health.ctxCat.thumbs': 'Cơ sở dữ liệu hình thu nhỏ',
+  'health.ctxCat.cache': 'File cache trong thư mục này',
 
   // ---- Disk Analyzer ----
   'disk.title': 'Phân tích ổ đĩa',

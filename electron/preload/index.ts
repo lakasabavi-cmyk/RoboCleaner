@@ -2,13 +2,14 @@ import { contextBridge, ipcRenderer } from 'electron'
 import type {
   AnalyzeProgress,
   CleanProgress,
+  ContextBrowserId,
   DustbinLevel,
   EmptyDustbinResult,
   ExpertCleanResult,
   ExpertFileCategoryId,
   ExpertFileResult,
+  ForegroundContext,
   HealthScanProgress,
-  JunkCategoryId,
   Language,
   NavigatePayload,
   RegistryBackupInfo,
@@ -19,6 +20,8 @@ import type {
   RobotActionResult,
   RobotOverlayState,
   RobotSettings,
+  ScanCategoryResult,
+  ScanResultId,
   SmartSuggestPayload,
 } from '@/types/ipc'
 
@@ -40,8 +43,20 @@ export const preload = {
 
   scanHealth: () => ipcRenderer.invoke('health:scan'),
 
-  cleanHealth: (categoryIds: JunkCategoryId[]) =>
+  cleanHealth: (categoryIds: ScanResultId[]) =>
     ipcRenderer.invoke('health:clean', categoryIds),
+
+  // Context-aware scan (v0.7): scan where the user is looking.
+  detectContext: (): Promise<ForegroundContext> =>
+    ipcRenderer.invoke('context:detect'),
+
+  scanContextFolder: (folderPath: string): Promise<ScanCategoryResult[]> =>
+    ipcRenderer.invoke('context:scanFolder', folderPath),
+
+  scanContextBrowser: (
+    browser: ContextBrowserId
+  ): Promise<ScanCategoryResult[]> =>
+    ipcRenderer.invoke('context:scanBrowser', browser),
 
   analyzeDisk: (rootPath: string) =>
     ipcRenderer.invoke('disk:analyze', rootPath),
