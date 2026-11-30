@@ -10,6 +10,12 @@ import { isDev } from './utils'
 import { LogService } from '../../backend/services/log.service'
 import { scanHealth, cleanHealth } from '../../backend/services/healthCheck'
 import {
+  cleanContextFolder,
+  detectForegroundContext,
+  scanContextBrowser,
+  scanContextFolder,
+} from '../../backend/services/contextScan'
+import {
   scanExpertFiles,
   cleanExpertFiles,
   scanRegistry,
@@ -27,8 +33,11 @@ import { formatBytes, formatCount } from '../../src/lib/format'
 import { DUSTBIN_CAPACITY_BYTES } from '../../src/types/ipc'
 import type {
   CleanResult,
+  ContextBrowserId,
+  ContextCategoryId,
   ExpertCleanResult,
   ExpertFileCategoryId,
+  ForegroundContext,
   JunkCategoryId,
   Language,
   RegistryFinding,
@@ -231,6 +240,13 @@ ipcMain.handle('disk:drives', async () => getDrives())
 // running is refused instead of overlapping two deletions.
 let healthJobRunning = false
 
+/** The folder of the last context scan (v0.7). The context cleaner
+ *  only ever deletes inside this folder — the renderer passes
+ *  category ids, never a path, so a crafted IPC call cannot point
+ *  the cleaner at an arbitrary directory. Reset on every new
+ *  context scan. */
+let lastContextRoot: string | null = null
+
 /** Safe set for the robot's Quick Clean / Smart Clean (v0.3): temp and
  *  thumbnail/log junk only. NEVER Recycle Bin, NEVER browser data. */
 const SAFE_QUICK_IDS: JunkCategoryId[] = [
@@ -293,7 +309,24 @@ async function doHealthClean(categoryIds: string[]): Promise<CleanResult[]> {
     }
   }
   try {
-    const result = await cleanHealth(categoryIds as never, send)
+    // Context-scan categories (ctx*) are cleaned by the context
+    // cleaner inside the folder of the last context scan — never
+    // mixed with the fixed Health Check set in one run.
+    const isContext = categoryIds.length > 0 && categoryIds.every((id) => id.startsWith('ctx'))
+    const isMixed = categoryIds.some((id) => id.startsWith('ctx')) && !isContext
+    if (isMixed) {
+      throw new Error('Không thể dọn chung hạng mục ngữ cảnh với hạng mục thường.')
+    }
+    if (isContext && !lastContextRoot) {
+      throw new Error('Chưa có thư mục ngữ cảnh nào được quét — quét lại rồi hãy dọn.')
+    }
+    const result = isContext
+      ? await cleanContextFolder(
+          lastContextRoot as string,
+          categoryIds as ContextCategoryId[],
+          send
+        )
+      : await cleanHealth(categoryIds as never, send)
     // The trash the robot just collected goes into its dustbin (v0.5)
     // — add it BEFORE setDone so a full dustbin sends the robot to
     // empty itself instead of showing the done badge.
@@ -313,6 +346,81 @@ ipcMain.handle('health:scan', async () => doHealthScan())
 
 ipcMain.handle('health:clean', async (_event, categoryIds: string[]) =>
   doHealthClean(categoryIds)
+)
+
+// ---- Context-aware scan (v0.7): "Quét chỗ tôi đang xem" --------------
+ipcMain.handle('context:detect', async (): Promise<ForegroundContext> => {
+  // The button lives in the main window, so when the user clicks it
+  // the app itself is the foreground window — detection would always
+  // see RoboCleaner and fall back. Minimize first so Windows hands
+  // focus back to the window the user was looking at before opening
+  // the app, detect that one, then bring the app back.
+  const wasVisible = mainWindow?.isVisible() ?? false
+  const wasMinimized = mainWindow?.isMinimized() ?? false
+  try {
+    if (mainWindow && wasVisible && !wasMinimized) {
+      mainWindow.minimize()
+      await new Promise((resolve) => setTimeout(resolve, 400))
+    }
+    return await detectForegroundContext()
+  } finally {
+    if (mainWindow && wasVisible && !wasMinimized) {
+      mainWindow.restore()
+      mainWindow.focus()
+    }
+  }
+})
+
+ipcMain.handle(
+  'context:scanFolder',
+  async (_event, folderPath: string): Promise<ScanCategoryResult[]> => {
+    beginHealthJob()
+    robotEngine?.setWorking()
+    try {
+      if (
+        typeof folderPath !== 'string' ||
+        folderPath.length === 0 ||
+        !path.isAbsolute(folderPath)
+      ) {
+        throw new Error('Đường dẫn thư mục không hợp lệ.')
+      }
+      lastContextRoot = folderPath
+      const result = await scanContextFolder(folderPath)
+      robotEngine?.setDone()
+      return result
+    } catch (err) {
+      lastContextRoot = null
+      robotEngine?.setIdle()
+      throw err
+    } finally {
+      healthJobRunning = false
+    }
+  }
+)
+
+ipcMain.handle(
+  'context:scanBrowser',
+  async (
+    _event,
+    browser: ContextBrowserId
+  ): Promise<ScanCategoryResult[]> => {
+    beginHealthJob()
+    robotEngine?.setWorking()
+    try {
+      if (browser !== 'chrome' && browser !== 'edge') {
+        throw new Error('Trình duyệt này chưa có hạng mục cache trong app.')
+      }
+      lastContextRoot = null
+      const result = await scanContextBrowser(browser)
+      robotEngine?.setDone()
+      return result
+    } catch (err) {
+      robotEngine?.setIdle()
+      throw err
+    } finally {
+      healthJobRunning = false
+    }
+  }
 )
 
 // ---- Robot dock buttons (v0.3; on the charging dock since v0.6) ----

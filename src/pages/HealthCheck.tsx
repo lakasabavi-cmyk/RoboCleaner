@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Brush, Play, ShieldCheck, Sparkles, Trash2, X } from 'lucide-react'
+import { Brush, Crosshair, Play, ShieldCheck, Sparkles, Trash2, X } from 'lucide-react'
 import RobotMap, { type RoomView } from '@/components/RobotMap'
 import ConfirmDialog from '@/components/ConfirmDialog'
 import LogPanel from '@/components/LogPanel'
@@ -9,6 +9,7 @@ import type {
   CleanResult,
   JunkCategoryId,
   ScanCategoryResult,
+  ScanResultId,
   SmartSuggestPayload,
 } from '@/types/ipc'
 
@@ -28,22 +29,43 @@ function useCategoryMeta(): { id: JunkCategoryId; name: string; hint: string }[]
   ]
 }
 
+/** Context-scan groups (v0.7): junk file types inside the folder the
+ *  user is looking at. Same dictionary rule as above. */
+function useContextCategoryMeta(): { id: ScanResultId; name: string; hint: string }[] {
+  const { t } = useLanguage()
+  return [
+    { id: 'ctxTmp', name: t('health.ctxCat.tmp'), hint: '*.tmp · ~$*' },
+    { id: 'ctxLog', name: t('health.ctxCat.log'), hint: '*.log' },
+    { id: 'ctxBak', name: t('health.ctxCat.bak'), hint: '*.bak' },
+    { id: 'ctxThumbs', name: t('health.ctxCat.thumbs'), hint: 'thumbs.db' },
+    { id: 'ctxCache', name: t('health.ctxCat.cache'), hint: '*.cache' },
+  ]
+}
+
 type WorkPhase = 'idle' | 'scanning' | 'cleaning' | 'done'
 
 export default function HealthCheck() {
   const api = window.electronAPI
   const { t, lang } = useLanguage()
   const CATEGORY_META = useCategoryMeta()
+  const CONTEXT_CATEGORY_META = useContextCategoryMeta()
   const [results, setResults] = useState<ScanCategoryResult[] | null>(null)
-  const [selected, setSelected] = useState<Set<JunkCategoryId>>(new Set())
+  const [selected, setSelected] = useState<Set<ScanResultId>>(new Set())
   const [phase, setPhase] = useState<WorkPhase>('idle')
   const [activeRoomId, setActiveRoomId] = useState<string | null>(null)
   const [progressById, setProgressById] = useState<Record<string, number>>({})
-  const [cleanedIds, setCleanedIds] = useState<Set<JunkCategoryId>>(new Set())
+  const [cleanedIds, setCleanedIds] = useState<Set<ScanResultId>>(new Set())
   const [cleanSummary, setCleanSummary] = useState<CleanResult[] | null>(null)
   const [logLines, setLogLines] = useState<string[]>([])
   const [confirmOpen, setConfirmOpen] = useState(false)
   const [cleanBusy, setCleanBusy] = useState(false)
+  // Context-scan banner (v0.7): what is being scanned, shown BEFORE
+  // the scan runs and updated when it finishes. Null when the last
+  // run was the plain Health Check scan.
+  const [contextNote, setContextNote] = useState<{
+    text: string
+    done: boolean
+  } | null>(null)
   // A Smart Clean suggestion from the robot's belly button (v0.3):
   // categories pre-ticked for the user to confirm — nothing deleted yet.
   const [suggestion, setSuggestion] = useState<{
@@ -160,12 +182,50 @@ export default function HealthCheck() {
     [results, selected]
   )
 
+  /** Translated display name for any result id — fixed Health Check
+   *  categories and context-scan groups alike; falls back to the
+   *  backend's own name when no dictionary entry matches. */
+  const displayName = (id: ScanResultId, fallback: string) =>
+    CATEGORY_META.find((m) => m.id === id)?.name ??
+    CONTEXT_CATEGORY_META.find((m) => m.id === id)?.name ??
+    fallback
+  const displayHint = (id: ScanResultId, fallback: string) =>
+    CATEGORY_META.find((m) => m.id === id)?.hint ??
+    CONTEXT_CATEGORY_META.find((m) => m.id === id)?.hint ??
+    fallback
+
+  /** Shared tail of every scan (plain + context): show the results,
+   *  pre-tick the ones with junk, and report the totals. */
+  const applyScanResults = (found: ScanCategoryResult[]) => {
+    setResults(found)
+    setSelected(
+      new Set(found.filter((r) => r.sizeBytes > 0).map((r) => r.id))
+    )
+    const total = found.reduce((sum, r) => sum + r.sizeBytes, 0)
+    const withJunk = found.filter((r) => r.sizeBytes > 0).length
+    setStatusText(
+      total > 0
+        ? t('health.statusScanDone', {
+            total: formatBytes(total),
+            withJunk,
+            count: found.length,
+          })
+        : t('health.statusScanClean')
+    )
+    setLogLines((prev) => [
+      ...prev,
+      `[quét] tìm thấy ${formatBytes(total)} trong ${found.length} hạng mục`,
+    ])
+    setPhase('done')
+  }
+
   const runScan = async () => {
     if (!api || phase === 'scanning' || phase === 'cleaning') return
     setPhase('scanning')
     setCleanSummary(null)
     setCleanedIds(new Set())
     setProgressById({})
+    setContextNote(null)
     setStatusText(t('health.statusScanning'))
     const unsub = api.onHealthProgress((update) => {
       if (update.phase === 'scanning') {
@@ -177,32 +237,95 @@ export default function HealthCheck() {
     })
     try {
       const found = await api.scanHealth()
-      setResults(found)
-      setSelected(
-        new Set(found.filter((r) => r.sizeBytes > 0).map((r) => r.id))
-      )
-      const total = found.reduce((sum, r) => sum + r.sizeBytes, 0)
-      const withJunk = found.filter((r) => r.sizeBytes > 0).length
-      setStatusText(
-        total > 0
-          ? t('health.statusScanDone', {
-              total: formatBytes(total),
-              withJunk,
-              count: found.length,
-            })
-          : t('health.statusScanClean')
-      )
-      setLogLines((prev) => [
-        ...prev,
-        `[quét] tìm thấy ${formatBytes(total)} trong ${found.length} hạng mục`,
-      ])
-      setPhase('done')
+      applyScanResults(found)
     } catch (err) {
       setStatusText(t('health.statusScanError', { error: (err as Error).message }))
       setPhase('idle')
     } finally {
       setActiveRoomId(null)
       unsub()
+    }
+  }
+
+  /** Context-aware scan (v0.7): detect what the user is looking at,
+   *  SHOW it in the banner before anything is scanned, then scan
+   *  only that context. Unknown windows and browsers without a cache
+   *  category fall back to the plain Health Check scan — and the
+   *  banner says so. */
+  const runContextScan = async () => {
+    if (!api || phase === 'scanning' || phase === 'cleaning') return
+    setPhase('scanning')
+    setCleanSummary(null)
+    setCleanedIds(new Set())
+    setProgressById({})
+    setResults(null)
+    setSelected(new Set())
+    setSuggestion(null)
+    setStatusText(t('health.contextDetecting'))
+    setContextNote({ text: t('health.contextDetecting'), done: false })
+    try {
+      const ctx = await api.detectContext()
+      if (!ctx.supported) {
+        const platform = ctx.platform ?? '?'
+        setContextNote({ text: t('health.ctx.windowsOnly', { platform }), done: true })
+        setStatusText(t('health.statusIdle'))
+        setPhase('idle')
+        return
+      }
+      if (ctx.error) {
+        setContextNote({ text: t('health.ctx.detectError', { error: ctx.error }), done: true })
+        setStatusText(t('health.statusIdle'))
+        setPhase('idle')
+        return
+      }
+      if (ctx.kind === 'folder' && ctx.path) {
+        const folderPath = ctx.path
+        setContextNote({ text: t('health.ctx.scanningFolder', { path: folderPath }), done: false })
+        setStatusText(t('health.statusScanning'))
+        const found = await api.scanContextFolder(folderPath)
+        applyScanResults(found)
+        setContextNote({ text: t('health.ctx.scannedFolder', { path: folderPath }), done: true })
+        return
+      }
+      if (ctx.kind === 'browser' && ctx.browser) {
+        const browserName =
+          ctx.browser === 'chrome'
+            ? 'Chrome'
+            : ctx.browser === 'edge'
+              ? 'Edge'
+              : ctx.browser === 'firefox'
+                ? 'Firefox'
+                : ctx.browser === 'brave'
+                  ? 'Brave'
+                  : ctx.browser === 'opera'
+                    ? 'Opera'
+                    : 'Vivaldi'
+        if (ctx.browserUnsupported || (ctx.browser !== 'chrome' && ctx.browser !== 'edge')) {
+          // Honest fallback: this browser has no cache category yet.
+          setContextNote({ text: t('health.ctx.browserUnsupported', { browser: browserName }), done: true })
+          setPhase('idle')
+          await runScan()
+          return
+        }
+        setContextNote({ text: t('health.ctx.scanningBrowser', { browser: browserName }), done: false })
+        setStatusText(t('health.statusScanning'))
+        const found = await api.scanContextBrowser(ctx.browser)
+        applyScanResults(found)
+        setContextNote({ text: t('health.ctx.scannedBrowser', { browser: browserName }), done: true })
+        return
+      }
+      // Unknown window — fall back to the default Health Check scan.
+      setContextNote({
+        text: t('health.ctx.unknownFallback', { process: ctx.processName ?? '?' }),
+        done: true,
+      })
+      setPhase('idle')
+      await runScan()
+    } catch (err) {
+      setStatusText(t('health.ctx.scanError', { error: (err as Error).message }))
+      setPhase('idle')
+    } finally {
+      setActiveRoomId(null)
     }
   }
 
@@ -254,7 +377,7 @@ export default function HealthCheck() {
     }
   }
 
-  const toggleSelect = (id: JunkCategoryId) => {
+  const toggleSelect = (id: ScanResultId) => {
     setSuggestion(null)
     setSelected((prev) => {
       const next = new Set(prev)
@@ -285,16 +408,41 @@ export default function HealthCheck() {
             {t('health.desc')}
           </p>
         </div>
-        <button
-          type="button"
-          onClick={runScan}
-          disabled={busy || !api}
-          className="flex items-center gap-2 rounded-lg bg-teal-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-teal-500 disabled:cursor-not-allowed disabled:opacity-50"
-        >
-          <Play size={16} />
-          {phase === 'scanning' ? t('health.scanning') : t('health.scan')}
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={runContextScan}
+            disabled={busy || !api}
+            className="flex items-center gap-2 rounded-lg border border-sky-500/60 bg-sky-500/10 px-4 py-2.5 text-sm font-semibold text-sky-200 hover:bg-sky-500/20 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            <Crosshair size={16} />
+            {phase === 'scanning' ? t('health.scanning') : t('health.contextScan')}
+          </button>
+          <button
+            type="button"
+            onClick={runScan}
+            disabled={busy || !api}
+            className="flex items-center gap-2 rounded-lg bg-teal-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-teal-500 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            <Play size={16} />
+            {phase === 'scanning' ? t('health.scanning') : t('health.scan')}
+          </button>
+        </div>
       </div>
+
+      {contextNote && (
+        <div
+          data-testid="context-note"
+          className={`flex items-start gap-3 rounded-xl border px-4 py-3 text-sm ${
+            contextNote.done
+              ? 'border-sky-500/40 bg-sky-500/10 text-sky-100'
+              : 'border-sky-500/60 bg-sky-500/15 text-sky-100'
+          }`}
+        >
+          <Crosshair size={18} className="mt-0.5 shrink-0 text-sky-300" />
+          <div className="min-w-0 flex-1 break-words">{contextNote.text}</div>
+        </div>
+      )}
 
       {!api && (
         <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm text-amber-200">
@@ -379,11 +527,11 @@ export default function HealthCheck() {
                   disabled={busy || r.sizeBytes === 0}
                   onChange={() => toggleSelect(r.id)}
                   className="h-4 w-4 shrink-0 accent-teal-500"
-                  aria-label={`${t('common.select')} ${CATEGORY_META.find((m) => m.id === r.id)?.name ?? r.name}`}
+                  aria-label={`${t('common.select')} ${displayName(r.id, r.name)}`}
                 />
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2">
-                    <span className="text-sm font-medium text-slate-100">{CATEGORY_META.find((m) => m.id === r.id)?.name ?? r.name}</span>
+                    <span className="text-sm font-medium text-slate-100">{displayName(r.id, r.name)}</span>
                     {cleanedIds.has(r.id) && (
                       <span className="flex items-center gap-1 rounded-full bg-teal-500/15 px-2 py-0.5 text-[11px] font-semibold text-teal-300">
                         <ShieldCheck size={11} /> {t('health.cleanedBadge')}
@@ -396,7 +544,7 @@ export default function HealthCheck() {
                     )}
                   </div>
                   <div className="truncate text-xs text-slate-500">
-                    {CATEGORY_META.find((m) => m.id === r.id)?.hint ?? r.description} · {r.paths.join(' · ')}
+                    {displayHint(r.id, r.description)} · {r.paths.join(' · ')}
                   </div>
                   {r.error && (
                     <div className="text-xs text-amber-400">{t('health.scanErrorLabel', { error: r.error })}</div>
@@ -426,7 +574,7 @@ export default function HealthCheck() {
               parts: cleanSummary
                 .map(
                   (r) =>
-                    `${CATEGORY_META.find((m) => m.id === r.categoryId)?.name ?? r.categoryId}: ${formatBytes(r.freedBytes)} (${formatCount(r.deletedFiles)} file)`
+                    `${displayName(r.categoryId, r.categoryId)}: ${formatBytes(r.freedBytes)} (${formatCount(r.deletedFiles)} file)`
                 )
                 .join(' · '),
             })}
@@ -442,7 +590,7 @@ export default function HealthCheck() {
         items={(results ?? [])
           .filter((r) => selected.has(r.id))
           .map((r) => ({
-            name: CATEGORY_META.find((m) => m.id === r.id)?.name ?? r.name,
+            name: displayName(r.id, r.name),
             sizeBytes: r.sizeBytes,
           }))}
         note={t('health.confirmNote')}
