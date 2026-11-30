@@ -110,7 +110,26 @@ export interface AppInfo {
 }
 
 /** Robot mode, owned by the main-process engine (robotEngine.ts). */
-export type RobotMode = 'idle' | 'working' | 'done'
+export type RobotMode = 'idle' | 'working' | 'done' | 'emptying'
+
+/** Dustbin capacity: the robot drives itself to the Recycle Bin to
+ *  empty when the dustbin reaches this level (v0.5). Fixed for now. */
+export const DUSTBIN_CAPACITY_BYTES = 500 * 1024 * 1024
+
+/** Dustbin fill level, broadcast to the main window whenever it
+ *  changes (after a clean, or after the robot empties itself). */
+export interface DustbinLevel {
+  levelBytes: number
+  capacityBytes: number
+  /** True while the robot is running its empty sequence. */
+  emptying: boolean
+}
+
+export interface EmptyDustbinResult {
+  ok: boolean
+  /** 'busy' when the robot is working/emptying, or why it refused. */
+  reason?: string
+}
 
 /** Frame state the engine sends to the desktop overlay window (and to
  *  the charging-dock window, which only reads `docked` + `mode`). */
@@ -124,11 +143,17 @@ export interface RobotOverlayState {
   progress: number
   /** True while the robot is parked on its charging dock. */
   docked: boolean
+  /** Dustbin lid: 0 = closed, 1 = fully open (v0.5, only open while
+   *  the robot is emptying into the Recycle Bin). */
+  lidOpen: number
 }
 
 export interface RobotSettings {
   /** "Robot chạy khắp desktop" toggle — default ON. */
   desktopRobot: boolean
+  /** Bytes of trash sitting in the robot's dustbin (v0.5) — grows
+   *  with every clean, resets to 0 when the robot empties itself. */
+  dustbinBytes: number
 }
 
 /** The four buttons on the desktop robot's belly (v0.3). */
@@ -274,6 +299,14 @@ export interface RoboCleanerAPI {
   onCleanProgress: (callback: (update: CleanProgress) => void) => () => void
   onAnalyzeProgress: (
     callback: (update: AnalyzeProgress) => void
+  ) => () => void
+  /** --- Dustbin (v0.5): the robot empties itself at the Recycle Bin --- */
+  getDustbinLevel: () => Promise<DustbinLevel>
+  /** Manual empty: runs the same empty sequence as the auto trigger.
+   *  Refused while the robot is busy or the dustbin is already empty. */
+  emptyDustbin: () => Promise<EmptyDustbinResult>
+  onDustbinLevel: (
+    callback: (level: DustbinLevel) => void
   ) => () => void
   /** --- Expert mode (v0.4) --- */
   scanExpertFiles: () => Promise<ExpertFileResult[]>

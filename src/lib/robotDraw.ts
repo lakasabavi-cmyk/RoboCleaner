@@ -27,11 +27,15 @@ export interface RobotDrawOptions {
    *  hungry = lots of trash left (big eager pupils),
    *  focused = working, happy = done (closed ^^ eyes). */
   mood?: 'sleepy' | 'focused' | 'hungry' | 'happy'
+  /** Dustbin lid (v0.5): 0 = closed, 1 = fully open. While open the
+   *  top disc lifts up like a flap, revealing the dark dustbin
+   *  opening underneath. */
+  lidOpen?: number
 }
 
 export function drawRobot(
   ctx: CanvasRenderingContext2D,
-  { radius: R, angle, brush, done, mood = 'focused' }: RobotDrawOptions
+  { radius: R, angle, brush, done, mood = 'focused', lidOpen = 0 }: RobotDrawOptions
 ) {
   // Body
   ctx.fillStyle = '#1e293b'
@@ -44,11 +48,42 @@ export function drawRobot(
   ctx.arc(0, 0, R, 0, Math.PI * 2)
   ctx.stroke()
 
-  // Top disc
-  ctx.fillStyle = '#334155'
-  ctx.beginPath()
-  ctx.arc(0, 0, R - 6, 0, Math.PI * 2)
-  ctx.fill()
+  // Top disc — or, while the lid is open (v0.5), the dark dustbin
+  // opening with the lid flap lifted up and squashed above the body,
+  // like a flap hinged at the back.
+  if (lidOpen > 0.02) {
+    // The opening: a dark mouth in the middle of the body.
+    ctx.fillStyle = '#0f172a'
+    ctx.beginPath()
+    ctx.arc(0, 0, (R - 6) * 0.62, 0, Math.PI * 2)
+    ctx.fill()
+    ctx.strokeStyle = 'rgba(94, 234, 212, 0.4)'
+    ctx.lineWidth = Math.max(1.5, R * 0.04)
+    ctx.beginPath()
+    ctx.arc(0, 0, (R - 6) * 0.62, 0, Math.PI * 2)
+    ctx.stroke()
+    // The lid flap, lifted up and flattened as it opens. Drawn in a
+    // lighter slate with a bright teal rim so the open lid reads
+    // clearly against the body disc (same colour would be invisible).
+    ctx.save()
+    ctx.translate(0, -lidOpen * R * 0.6)
+    ctx.scale(1, Math.max(0.12, 1 - lidOpen * 0.68))
+    ctx.fillStyle = '#475569'
+    ctx.beginPath()
+    ctx.arc(0, 0, R - 6, 0, Math.PI * 2)
+    ctx.fill()
+    ctx.strokeStyle = '#5eead4'
+    ctx.lineWidth = Math.max(2, R * 0.07)
+    ctx.beginPath()
+    ctx.arc(0, 0, R - 6, 0, Math.PI * 2)
+    ctx.stroke()
+    ctx.restore()
+  } else {
+    ctx.fillStyle = '#334155'
+    ctx.beginPath()
+    ctx.arc(0, 0, R - 6, 0, Math.PI * 2)
+    ctx.fill()
+  }
 
   // Two LiDAR sensors as living eyes (face the heading): raised
   // turret pucks with a moving pupil inside each one. The pupils

@@ -18,6 +18,12 @@
 // engine stops the robot so the button stays under the cursor); when
 // the pointer leaves, the window goes click-through again. Clicks
 // outside the buttons always pass through to the window below.
+//
+// v0.5 — while the robot is emptying into the Recycle Bin, the lid is
+// open (lidOpen from the engine state) and small file-like particles
+// rise out of the lid and drift toward the bin (bottom-left), fading
+// out. The belly buttons stay disabled during 'emptying', exactly as
+// during 'working'.
 
 import { useEffect, useRef, useState } from 'react'
 import { Hand, Settings, Sparkles, Zap } from 'lucide-react'
@@ -26,6 +32,19 @@ import type { RobotAction, RobotMode, RobotOverlayState } from '@/types/ipc'
 
 const SIZE = 300
 const RADIUS = 85
+
+/** One file-like particle flying out of the open lid (v0.5). */
+interface Particle {
+  x: number
+  y: number
+  vx: number
+  vy: number
+  life: number
+  maxLife: number
+  size: number
+  rot: number
+  vr: number
+}
 
 interface BellyButton {
   id: RobotAction
@@ -48,6 +67,7 @@ export default function OverlayRobot() {
     mode: 'idle',
     progress: 0,
     docked: true,
+    lidOpen: 0,
   })
   const interactiveRef = useRef(false)
   const lastModeRef = useRef<RobotMode>('idle')
@@ -82,8 +102,18 @@ export default function OverlayRobot() {
     if (!ctx) return
     ctx.scale(dpr, dpr)
 
+    // File particles for the empty sequence (v0.5): they pop up out of
+    // the open lid and drift toward the bin (bottom-left of the
+    // screen), fading out. Lightweight — capped at 48, spawned ~11/s.
+    const particles: Particle[] = []
+    let lastSpawn = 0
+    let lastT = performance.now()
+
     let raf = 0
     const draw = () => {
+      const now = performance.now()
+      const dt = Math.min(0.05, (now - lastT) / 1000)
+      lastT = now
       ctx.clearRect(0, 0, SIZE, SIZE)
       const s = stateRef.current
       // Eye expression (v0.3.2): sleepy while docked, hungry while
@@ -105,15 +135,68 @@ export default function OverlayRobot() {
         brush: s.brush,
         done: s.mode === 'done',
         mood,
+        lidOpen: s.lidOpen ?? 0,
       })
       ctx.restore()
+
+      // Spawn while the lid is open during the dump — fast enough
+      // that the stream is visible within a fraction of a second.
+      if (s.mode === 'emptying' && (s.lidOpen ?? 0) > 0.4) {
+        if (now - lastSpawn > 60 && particles.length < 48) {
+          lastSpawn = now
+          particles.push({
+            x: SIZE / 2 + (Math.random() * 24 - 12),
+            y: SIZE / 2 - RADIUS * 0.55,
+            vx: -30 - Math.random() * 60,
+            vy: -60 - Math.random() * 60,
+            life: 0,
+            maxLife: 0.8 + Math.random() * 0.3,
+            size: 9 + Math.random() * 5,
+            rot: Math.random() * Math.PI,
+            vr: (Math.random() - 0.5) * 6,
+          })
+        }
+      }
+      // Update + draw the particles (in window coordinates, so they
+      // can fly past the robot toward the bin at the bottom-left).
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i]
+        p.life += dt
+        if (p.life >= p.maxLife) {
+          particles.splice(i, 1)
+          continue
+        }
+        p.vy += 260 * dt
+        p.vx -= 40 * dt
+        p.x += p.vx * dt
+        p.y += p.vy * dt
+        p.rot += p.vr * dt
+        const alpha = 1 - p.life / p.maxLife
+        ctx.save()
+        ctx.globalAlpha = alpha
+        ctx.translate(p.x, p.y)
+        ctx.rotate(p.rot)
+        // A little file: bright white page with a teal edge and a
+        // folded corner, so it reads against the dark body and the
+        // desktop behind the robot.
+        ctx.fillStyle = '#f0fdfa'
+        ctx.fillRect(-p.size / 2, -p.size / 2, p.size, p.size * 1.25)
+        ctx.strokeStyle = '#14b8a6'
+        ctx.lineWidth = 1.5
+        ctx.strokeRect(-p.size / 2, -p.size / 2, p.size, p.size * 1.25)
+        ctx.fillStyle = '#14b8a6'
+        ctx.fillRect(-p.size / 2, -p.size / 2, p.size, 2.5)
+        ctx.restore()
+      }
+
       raf = requestAnimationFrame(draw)
     }
     raf = requestAnimationFrame(draw)
     return () => cancelAnimationFrame(raf)
   }, [])
 
-  const disabled = robotMode === 'working' || actionBusy
+  const disabled =
+    robotMode === 'working' || robotMode === 'emptying' || actionBusy
 
   /** Flip click-through on/off — only calls IPC when the value changes,
    *  so mousemove does not spam the main process. */

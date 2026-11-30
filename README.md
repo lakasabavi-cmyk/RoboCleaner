@@ -32,6 +32,7 @@ File cài đặt sẽ nằm trong `release/` (NSIS installer).
 | **Robot chạy khắp desktop** | ✅ Mới trong v0.2 |
 | **Nút bấm trên bụng robot** | ✅ Mới trong v0.3 |
 | **Chuyên gia (Registry + file hệ thống sâu)** | ✅ Mới trong v0.4 |
+| **Thùng rác của robot (tự đi xả)** | ✅ Mới trong v0.5 |
 | Tìm file trùng lặp | ⏳ Sắp có |
 | Ứng dụng khởi động | ⏳ Sắp có |
 | Dọn dẹp thông minh | ⏳ Sắp có |
@@ -142,6 +143,24 @@ hiểu rõ kiến trúc Windows:
   phép, file bị khóa thì bỏ qua).
 - Trên Linux, mục Registry báo rõ "chỉ chạy trên Windows" và không bịa kết
   quả quét; các hạng mục file hệ thống sâu cũng hiện "Không có trên máy này".
+
+### Thùng rác của robot — đầy thì tự đi xả (mới trong v0.5)
+
+Robot có thùng rác riêng, dung tích **500 MB**. Mỗi lần dọn (Dọn nhanh từ
+nút trên bụng robot hay Dọn từ trang Kiểm tra sức khỏe) đều cộng dung lượng
+đã dọn vào thùng; mức đầy lưu lại trong settings nên tắt app mở lại vẫn còn.
+
+- **Đồng hồ báo mức:** thanh đo trong sidebar, dưới mục "Robot chạy khắp
+  desktop" — xanh bình thường, vàng từ 80%, đỏ khi đầy, kèm số MB cụ thể.
+- **Tự xả khi đầy:** thùng vừa đầy, robot tự rời trạm sạc sau khi xong việc
+  (không bao giờ bỏ dở giữa chừng), chạy tới **trạm Thùng rác ở góc dưới-trái
+  màn hình**, mở nắp trên, hiệu ứng tệp bay từ robot sang thùng rác trong
+  ~3 giây, rồi đóng nắp, quay về trạm sạc. Mức đầy về 0. Mọi bước đều ghi
+  nhật ký.
+- **Xả tay:** nút **Xả rác** cạnh thanh đo — chạy cùng quy trình trên, chỉ
+  khi robot đang rảnh và thùng không trống.
+- Trong lúc robot đang xả, các nút trên bụng robot bị khóa như lúc đang dọn;
+  quét/dọn khác phải đợi nó xả xong mới chạy được.
 
 ### Phân tích ổ đĩa
 Chọn ổ đĩa hoặc thư mục → đi bộ toàn bộ cây thư mục, thống kê theo loại

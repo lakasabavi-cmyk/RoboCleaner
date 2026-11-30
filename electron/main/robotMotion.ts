@@ -28,6 +28,16 @@ export const ROBOT_SIZE = 300
 export const DOCK_WIDTH = 260
 export const DOCK_HEIGHT = 60
 
+/** Recycle Bin station window size (logical px, v0.5): a small fixed
+ *  window pinned at the BOTTOM-LEFT corner of the work area. The robot
+ *  drives here to empty its dustbin when full. */
+export const BIN_WIDTH = 200
+export const BIN_HEIGHT = 110
+
+/** How long the robot spends actually dumping trash into the bin
+ *  (lid open, file particles flying), in ms. */
+export const EMPTY_MS = 3000
+
 /** Top-left of the charging-dock window: centered under the docked
  *  robot, with the platform's top edge 2px above the robot body's
  *  bottom edge so the parked robot looks like it rests on the dock.
@@ -66,6 +76,26 @@ export function clampPoint(p: Point, area: WorkArea, size: number): Point {
 export function dockPoint(area: WorkArea, size: number): Point {
   return {
     x: area.x + area.width - size - 16,
+    y: area.y + area.height - size - 16,
+  }
+}
+
+/** Top-left of the Recycle Bin station window (v0.5): bottom-left of
+ *  the work area, 16px from the edges — mirrored from the charging
+ *  dock, which sits bottom-right. */
+export function binWindowPoint(area: WorkArea): Point {
+  return {
+    x: area.x + 16,
+    y: area.y + area.height - BIN_HEIGHT - 16,
+  }
+}
+
+/** Where the robot parks to empty itself (v0.5): just to the RIGHT of
+ *  the bin station, on the same bottom row, 8px clear of the bin
+ *  window so the robot never covers it. */
+export function binParkPoint(area: WorkArea, size: number): Point {
+  return {
+    x: area.x + 16 + BIN_WIDTH + 8,
     y: area.y + area.height - size - 16,
   }
 }

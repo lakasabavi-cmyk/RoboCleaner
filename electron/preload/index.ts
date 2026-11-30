@@ -2,6 +2,8 @@ import { contextBridge, ipcRenderer } from 'electron'
 import type {
   AnalyzeProgress,
   CleanProgress,
+  DustbinLevel,
+  EmptyDustbinResult,
   ExpertCleanResult,
   ExpertFileCategoryId,
   ExpertFileResult,
@@ -82,6 +84,16 @@ export const preload = {
 
   onAnalyzeProgress: (callback: (update: AnalyzeProgress) => void) =>
     subscribe<AnalyzeProgress>('disk:analyzeProgress', callback),
+
+  // Dustbin (v0.5): the robot empties itself at the Recycle Bin.
+  getDustbinLevel: (): Promise<DustbinLevel> =>
+    ipcRenderer.invoke('dustbin:get'),
+
+  emptyDustbin: (): Promise<EmptyDustbinResult> =>
+    ipcRenderer.invoke('dustbin:empty'),
+
+  onDustbinLevel: (callback: (level: DustbinLevel) => void) =>
+    subscribe<DustbinLevel>('dustbin:level', callback),
 
   // Expert mode (v0.4): deep system files + registry.
   scanExpertFiles: (): Promise<ExpertFileResult[]> =>
