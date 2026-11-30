@@ -4,6 +4,7 @@ import HealthCheck from '@/pages/HealthCheck'
 import DiskAnalyzer from '@/pages/DiskAnalyzer'
 import Expert from '@/pages/Expert'
 import ComingSoon from '@/pages/ComingSoon'
+import type { DustbinLevel, EmptyDustbinResult } from '@/types/ipc'
 
 const COMING_SOON: Record<
   Exclude<PageId, 'health' | 'analyzer' | 'expert'>,
@@ -56,6 +57,7 @@ export default function App() {
   const [version, setVersion] = useState(__APP_VERSION__)
   const [platform, setPlatform] = useState('')
   const [desktopRobot, setDesktopRobot] = useState(true)
+  const [dustbin, setDustbin] = useState<DustbinLevel | null>(null)
 
   useEffect(() => {
     const api = window.electronAPI
@@ -71,12 +73,22 @@ export default function App() {
       .getRobotSettings()
       .then((s) => setDesktopRobot(s.desktopRobot))
       .catch(() => undefined)
+    // Dustbin meter (v0.5): initial level + live updates whenever the
+    // engine changes it (after a clean, or after the robot empties).
+    api
+      .getDustbinLevel()
+      .then((level) => setDustbin(level))
+      .catch(() => undefined)
+    const unsubDustbin = api.onDustbinLevel((level) => setDustbin(level))
     // The robot's belly buttons can ask the main window to switch page
     // (Manual Clean / Smart Clean go to Health Check).
     const unsubNav = api.onNavigateRequest((payload) => {
       setPage(payload.page as PageId)
     })
-    return () => unsubNav()
+    return () => {
+      unsubDustbin()
+      unsubNav()
+    }
   }, [])
 
   const toggleDesktopRobot = () => {
@@ -88,6 +100,12 @@ export default function App() {
       .setDesktopRobot(next)
       .then((s) => setDesktopRobot(s.desktopRobot))
       .catch(() => setDesktopRobot(!next))
+  }
+
+  const emptyDustbin = (): Promise<EmptyDustbinResult> => {
+    const api = window.electronAPI
+    if (!api) return Promise.resolve({ ok: false, reason: 'App chưa sẵn sàng.' })
+    return api.emptyDustbin()
   }
 
   const coming = (page as keyof typeof COMING_SOON) in COMING_SOON
@@ -103,6 +121,8 @@ export default function App() {
         platform={platform || 'đang tải…'}
         desktopRobot={desktopRobot}
         onToggleDesktopRobot={toggleDesktopRobot}
+        dustbin={dustbin}
+        onEmptyDustbin={emptyDustbin}
       />
       <main className="min-w-0 flex-1 overflow-y-auto p-5">
         {page === 'health' && <HealthCheck />}

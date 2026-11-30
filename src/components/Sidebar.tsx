@@ -8,6 +8,8 @@ import {
   Wand2,
   Wrench,
 } from 'lucide-react'
+import DustbinMeter from './DustbinMeter'
+import type { DustbinLevel, EmptyDustbinResult } from '@/types/ipc'
 
 export type PageId =
   | 'health'
@@ -43,6 +45,8 @@ export default function Sidebar({
   platform,
   desktopRobot,
   onToggleDesktopRobot,
+  dustbin,
+  onEmptyDustbin,
 }: {
   page: PageId
   onNavigate: (page: PageId) => void
@@ -50,6 +54,8 @@ export default function Sidebar({
   platform: string
   desktopRobot: boolean
   onToggleDesktopRobot: () => void
+  dustbin: DustbinLevel | null
+  onEmptyDustbin: () => Promise<EmptyDustbinResult>
 }) {
   return (
     <aside className="flex w-64 shrink-0 flex-col border-r border-slate-800 bg-slate-900">
@@ -115,6 +121,8 @@ export default function Sidebar({
           robot chỉ chạy trong bản đồ.
         </p>
       </div>
+
+      <DustbinMeter level={dustbin} onEmpty={onEmptyDustbin} />
 
       <div className="border-t border-slate-800 px-4 py-3 text-xs text-slate-500">
         <div>

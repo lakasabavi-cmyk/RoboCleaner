@@ -21,9 +21,10 @@ import { analyzeDisk } from '../../backend/services/diskAnalyzer'
 import { getDrives } from '../../backend/services/drives'
 import { getJunkCategories } from '../../backend/services/platform'
 import { RobotEngine } from './robotEngine'
-import { loadSettings, saveSettings } from './settings'
+import { loadSettings, updateSettings } from './settings'
 import { createTray, type TrayHandle } from './tray'
 import { formatBytes, formatCount } from '../../src/lib/format'
+import { DUSTBIN_CAPACITY_BYTES } from '../../src/types/ipc'
 import type {
   CleanResult,
   ExpertCleanResult,
@@ -124,6 +125,12 @@ app.on('ready', () => {
   createWindow()
 
   robotEngine = new RobotEngine()
+  // Dustbin meter (v0.5): whenever the engine's dustbin level changes
+  // (after a clean, or after the robot empties itself), push it to
+  // the main window so the sidebar meter stays live.
+  robotEngine.onDustbinLevel = (level) => {
+    sendToMainWhenReady('dustbin:level', level)
+  }
   if (settings.desktopRobot) {
     robotEngine.createOverlay()
   }
@@ -131,7 +138,7 @@ app.on('ready', () => {
   trayHandle = createTray({
     onToggleRobot: () => {
       const next = !loadSettings().desktopRobot
-      saveSettings({ desktopRobot: next })
+      updateSettings({ desktopRobot: next })
       if (next) {
         robotEngine?.setVisible(true)
       } else {
@@ -173,8 +180,8 @@ ipcMain.handle('app:info', () => {
 ipcMain.handle('robot:getSettings', () => loadSettings())
 
 ipcMain.handle('robot:setDesktop', (_event, visible: boolean) => {
-  const settings = { desktopRobot: Boolean(visible) }
-  saveSettings(settings)
+  // Merge, never overwrite: a bare save would drop the dustbin level.
+  const settings = updateSettings({ desktopRobot: Boolean(visible) })
   if (settings.desktopRobot) {
     robotEngine?.setVisible(true)
   } else {
@@ -183,6 +190,19 @@ ipcMain.handle('robot:setDesktop', (_event, visible: boolean) => {
   trayHandle?.refresh()
   return settings
 })
+
+// ---- Dustbin (v0.5) -------------------------------------------------
+ipcMain.handle('dustbin:get', () =>
+  robotEngine?.getDustbinLevel() ?? {
+    levelBytes: loadSettings().dustbinBytes ?? 0,
+    capacityBytes: DUSTBIN_CAPACITY_BYTES,
+    emptying: false,
+  }
+)
+
+ipcMain.handle('dustbin:empty', () =>
+  robotEngine?.requestEmpty() ?? { ok: false, reason: 'Robot chưa sẵn sàng.' }
+)
 
 // ---- Drives ----------------------------------------------------------
 ipcMain.handle('disk:drives', async () => getDrives())
@@ -203,6 +223,12 @@ const SAFE_QUICK_IDS: JunkCategoryId[] = [
 ]
 
 function beginHealthJob(): void {
+  // The empty sequence counts as a job: never start a scan/clean
+  // while the robot is on its way to the bin (or dumping) — the
+  // engine would have to abandon the sequence mid-way.
+  if (robotEngine?.isEmptying()) {
+    throw new Error('Robot đang đi xả rác — đợi nó xả xong rồi thử lại.')
+  }
   if (healthJobRunning) {
     throw new Error('Đang có một tác vụ quét/dọn chạy rồi — đợi xong rồi thử lại.')
   }
@@ -250,6 +276,11 @@ async function doHealthClean(categoryIds: string[]): Promise<CleanResult[]> {
   }
   try {
     const result = await cleanHealth(categoryIds as never, send)
+    // The trash the robot just collected goes into its dustbin (v0.5)
+    // — add it BEFORE setDone so a full dustbin sends the robot to
+    // empty itself instead of showing the done badge.
+    const freed = result.reduce((s, r) => s + r.freedBytes, 0)
+    if (freed > 0) robotEngine?.addDustbin(freed)
     robotEngine?.setDone()
     return result
   } catch (err) {
@@ -362,6 +393,9 @@ ipcMain.handle(
 let expertJobRunning = false
 
 function beginExpertJob(): void {
+  if (robotEngine?.isEmptying()) {
+    throw new Error('Robot đang đi xả rác — đợi nó xả xong rồi thử lại.')
+  }
   if (expertJobRunning) {
     throw new Error('Đang có một tác vụ Chuyên gia chạy rồi — đợi xong rồi thử lại.')
   }
@@ -442,6 +476,9 @@ ipcMain.handle('expert:restoreBackup', async (_event, fileName: string) =>
 
 // ---- Disk Analyzer ---------------------------------------------------
 ipcMain.handle('disk:analyze', async (_event, rootPath: string) => {
+  if (robotEngine?.isEmptying()) {
+    throw new Error('Robot đang đi xả rác — đợi nó xả xong rồi thử lại.')
+  }
   // No known total → indeterminate sweep until it finishes.
   robotEngine?.setWorking()
   const send = (update: unknown) =>
