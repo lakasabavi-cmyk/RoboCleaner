@@ -1,0 +1,31 @@
+# Dependencies
+node_modules/
+npm-debug.log
+yarn-error.log
+
+# Build outputs
+dist/
+build/
+out/
+release/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Environment
+.env
+.env.local
+.env.*.local
+
+# Never commit the lockfile (house rule from VideoAIStudio:
+# Hung runs npm install on his PC, which rewrites it and jams
+# GitHub Desktop with merge conflicts).
+package-lock.json
