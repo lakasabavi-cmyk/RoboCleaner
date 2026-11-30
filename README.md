@@ -162,6 +162,19 @@ nút trên bụng robot hay Dọn từ trang Kiểm tra sức khỏe) đều c�
 - Trong lúc robot đang xả, các nút trên bụng robot bị khóa như lúc đang dọn;
   quét/dọn khác phải đợi nó xả xong mới chạy được.
 
+### Nhẹ RAM — tắt tăng tốc phần cứng (mới trong v0.5.1)
+
+App cố tình **tắt tăng tốc phần cứng** (`app.disableHardwareAcceleration()`
+trong `electron/main/main.ts`): đây là app tiện ích nhỏ, canvas nào cũng bé,
+vẽ bằng phần mềm là đủ — và nó bỏ hẳn tiến trình GPU của Chromium, vốn là
+thủ phạm hay crash trên máy Hung (`GPU process exited unexpectedly`,
+`tile memory limits exceeded`). Đổi lại, hiệu ứng vẽ hoàn toàn bằng CPU nên
+trên máy yếu, cửa sổ chính cuộn trang có thể kém mượt hơn một chút; robot
+và dock thì không ảnh hưởng vì canvas của chúng rất nhỏ. Cùng đợt này,
+overlay của robot chỉ vẽ lại khi có trạng thái mới từ engine (~20 lần/giây)
+thay vì 60 lần/giây như trước — mắt chớp/liếc và chổi quay vẫn chạy bình
+thường vì chúng tính theo đồng hồ trong lúc vẽ.
+
 ### Phân tích ổ đĩa
 Chọn ổ đĩa hoặc thư mục → đi bộ toàn bộ cây thư mục, thống kê theo loại
 (hình ảnh, video, tài liệu, nhạc, file nén, khác), xếp hạng theo dung lượng,
