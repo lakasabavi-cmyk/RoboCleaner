@@ -15,6 +15,14 @@ import { getJunkCategories } from '../../backend/services/platform'
 import { RobotEngine } from './robotEngine'
 import { loadSettings, saveSettings } from './settings'
 import { createTray, type TrayHandle } from './tray'
+import { formatBytes, formatCount } from '../../src/lib/format'
+import type {
+  CleanResult,
+  JunkCategoryId,
+  RobotActionResult,
+  ScanCategoryResult,
+  SmartSuggestPayload,
+} from '../../src/types/ipc'
 import path from 'path'
 // (The main bundle is CommonJS — see build:electron in package.json —
 // so __dirname is available natively.)
@@ -75,6 +83,19 @@ function showMainWindow() {
   } else {
     mainWindow.show()
     mainWindow.focus()
+  }
+}
+
+/** Send an event to the main window; if the page is still loading
+ *  (freshly created window), wait for it so the event is not lost. */
+function sendToMainWhenReady(channel: string, payload: unknown) {
+  if (!mainWindow) return
+  if (mainWindow.webContents.isLoading()) {
+    mainWindow.webContents.once('did-finish-load', () => {
+      mainWindow?.webContents.send(channel, payload)
+    })
+  } else {
+    mainWindow.webContents.send(channel, payload)
   }
 }
 
@@ -156,7 +177,29 @@ ipcMain.handle('robot:setDesktop', (_event, visible: boolean) => {
 ipcMain.handle('disk:drives', async () => getDrives())
 
 // ---- Health Check ----------------------------------------------------
-ipcMain.handle('health:scan', async () => {
+// One health job (scan or clean) at a time — the main window and the
+// robot buttons share these helpers, so a second start while one is
+// running is refused instead of overlapping two deletions.
+let healthJobRunning = false
+
+/** Safe set for the robot's Quick Clean / Smart Clean (v0.3): temp and
+ *  thumbnail/log junk only. NEVER Recycle Bin, NEVER browser data. */
+const SAFE_QUICK_IDS: JunkCategoryId[] = [
+  'winTemp',
+  'userTemp',
+  'thumbnails',
+  'logs',
+]
+
+function beginHealthJob(): void {
+  if (healthJobRunning) {
+    throw new Error('Đang có một tác vụ quét/dọn chạy rồi — đợi xong rồi thử lại.')
+  }
+  healthJobRunning = true
+}
+
+async function doHealthScan(): Promise<ScanCategoryResult[]> {
+  beginHealthJob()
   const defs = await getJunkCategories()
   const total = Math.max(defs.length, 1)
   let done = 0
@@ -176,10 +219,13 @@ ipcMain.handle('health:scan', async () => {
   } catch (err) {
     robotEngine?.setIdle()
     throw err
+  } finally {
+    healthJobRunning = false
   }
-})
+}
 
-ipcMain.handle('health:clean', async (_event, categoryIds: string[]) => {
+async function doHealthClean(categoryIds: string[]): Promise<CleanResult[]> {
+  beginHealthJob()
   const total = Math.max(categoryIds.length, 1)
   let done = 0
   robotEngine?.setWorkingProgress(0)
@@ -198,8 +244,106 @@ ipcMain.handle('health:clean', async (_event, categoryIds: string[]) => {
   } catch (err) {
     robotEngine?.setIdle()
     throw err
+  } finally {
+    healthJobRunning = false
   }
+}
+
+ipcMain.handle('health:scan', async () => doHealthScan())
+
+ipcMain.handle('health:clean', async (_event, categoryIds: string[]) =>
+  doHealthClean(categoryIds)
+)
+
+// ---- Robot belly buttons (v0.3) --------------------------------------
+ipcMain.handle('robot:setInteractive', (_event, interactive: boolean) => {
+  robotEngine?.setOverlayInteractive(Boolean(interactive))
+  return true
 })
+
+/** A Smart Clean suggestion waiting for the Health Check page to pick
+ *  it up (the page may not be mounted yet when the robot button is
+ *  clicked, so it is stored here and consumed once via
+ *  'health:getPendingSuggestion'). */
+let pendingSmartSuggest: SmartSuggestPayload | null = null
+
+ipcMain.handle('health:getPendingSuggestion', () => {
+  const payload = pendingSmartSuggest
+  pendingSmartSuggest = null
+  return payload
+})
+
+ipcMain.handle(
+  'robot:action',
+  async (_event, action: string): Promise<RobotActionResult> => {
+    switch (action) {
+      case 'settings':
+        // The sidebar holds the robot toggle — that is the settings
+        // surface for now. Just bring the main window forward.
+        showMainWindow()
+        return { ok: true }
+
+      case 'manual-clean':
+        showMainWindow()
+        sendToMainWhenReady('app:goto', { page: 'health' })
+        return { ok: true }
+
+      case 'quick-clean': {
+        if (healthJobRunning) return { ok: false, reason: 'busy' }
+        try {
+          const results = await doHealthScan()
+          const ids = SAFE_QUICK_IDS.filter(
+            (id) =>
+              (results.find((r) => r.id === id)?.sizeBytes ?? 0) > 0
+          )
+          let freed = 0
+          if (ids.length > 0) {
+            const cleaned = await doHealthClean(ids)
+            freed = cleaned.reduce((s, r) => s + r.freedBytes, 0)
+          }
+          const line =
+            freed > 0
+              ? `[dọn nhanh] robot đã dọn ${formatBytes(freed)} (${ids.join(', ')})`
+              : '[dọn nhanh] robot đã quét xong — không tìm thấy rác trong các hạng mục an toàn'
+          LogService.log('clean', line)
+          mainWindow?.webContents.send('log:append', { line })
+          return { ok: true, freedBytes: freed }
+        } catch (err) {
+          return { ok: false, reason: (err as Error).message }
+        }
+      }
+
+      case 'smart-clean': {
+        if (healthJobRunning) return { ok: false, reason: 'busy' }
+        try {
+          const results = await doHealthScan()
+          const selectedIds = SAFE_QUICK_IDS.filter(
+            (id) =>
+              (results.find((r) => r.id === id)?.sizeBytes ?? 0) > 0
+          )
+          const payload: SmartSuggestPayload = { results, selectedIds }
+          // Nothing is deleted yet — the Health Check page pre-ticks
+          // these categories and the user confirms once before any
+          // deletion happens.
+          pendingSmartSuggest = payload
+          showMainWindow()
+          sendToMainWhenReady('app:goto', { page: 'health' })
+          sendToMainWhenReady('health:smartSuggest', payload)
+          LogService.log(
+            'clean',
+            `[gợi ý] robot đề xuất dọn ${formatCount(selectedIds.length)} hạng mục an toàn (${selectedIds.join(', ') || 'không có rác'})`
+          )
+          return { ok: true }
+        } catch (err) {
+          return { ok: false, reason: (err as Error).message }
+        }
+      }
+
+      default:
+        return { ok: false, reason: 'unknown action' }
+    }
+  }
+)
 
 // ---- Disk Analyzer ---------------------------------------------------
 ipcMain.handle('disk:analyze', async (_event, rootPath: string) => {

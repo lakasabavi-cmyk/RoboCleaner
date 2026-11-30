@@ -112,7 +112,8 @@ export interface AppInfo {
 /** Robot mode, owned by the main-process engine (robotEngine.ts). */
 export type RobotMode = 'idle' | 'working' | 'done'
 
-/** Frame state the engine sends to the desktop overlay window. */
+/** Frame state the engine sends to the desktop overlay window (and to
+ *  the charging-dock window, which only reads `docked` + `mode`). */
 export interface RobotOverlayState {
   /** Heading in radians (0 = facing right). */
   angle: number
@@ -121,11 +122,41 @@ export interface RobotOverlayState {
   mode: RobotMode
   /** Job progress 0..1 (indeterminate jobs send a triangle wave). */
   progress: number
+  /** True while the robot is parked on its charging dock. */
+  docked: boolean
 }
 
 export interface RobotSettings {
   /** "Robot chạy khắp desktop" toggle — default ON. */
   desktopRobot: boolean
+}
+
+/** The four buttons on the desktop robot's belly (v0.3). */
+export type RobotAction =
+  | 'settings'
+  | 'quick-clean'
+  | 'smart-clean'
+  | 'manual-clean'
+
+export interface RobotActionResult {
+  ok: boolean
+  /** Bytes freed by a quick clean (only for quick-clean). */
+  freedBytes?: number
+  /** 'busy' when a scan/clean is already running, else an error message. */
+  reason?: string
+}
+
+/** Payload the main process sends to the Health Check page when the
+ *  robot's Smart Clean suggests categories (v0.3). Nothing is deleted
+ *  yet — the page just pre-ticks them for the user to confirm. */
+export interface SmartSuggestPayload {
+  results: ScanCategoryResult[]
+  selectedIds: JunkCategoryId[]
+}
+
+/** Ask the main window to switch to a page (from the robot buttons). */
+export interface NavigatePayload {
+  page: string
 }
 
 /** The API the preload script exposes to the renderer as window.electronAPI. */
@@ -139,6 +170,24 @@ export interface RoboCleanerAPI {
   getLogTail: () => Promise<string[]>
   getRobotSettings: () => Promise<RobotSettings>
   setDesktopRobot: (visible: boolean) => Promise<RobotSettings>
+  /** Hover activation for the overlay buttons (v0.3): true while the
+   *  pointer is over a button (window becomes clickable), false
+   *  everywhere else (window is click-through again). */
+  setOverlayInteractive: (interactive: boolean) => Promise<boolean>
+  /** One of the four buttons on the robot's belly (v0.3). */
+  robotAction: (action: RobotAction) => Promise<RobotActionResult>
+  /** A Smart Clean suggestion left over for the Health Check page
+   *  (consumed once — returns null afterwards). */
+  getPendingSuggestion: () => Promise<SmartSuggestPayload | null>
+  onSmartSuggest: (
+    callback: (payload: SmartSuggestPayload) => void
+  ) => () => void
+  onNavigateRequest: (
+    callback: (payload: NavigatePayload) => void
+  ) => () => void
+  onLogAppend: (
+    callback: (payload: { line: string }) => void
+  ) => () => void
   onRobotState: (
     callback: (state: RobotOverlayState) => void
   ) => () => void

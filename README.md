@@ -30,6 +30,7 @@ File cài đặt sẽ nằm trong `release/` (NSIS installer).
 | Kiểm tra sức khỏe (Health Check) | ✅ Hoạt động thật |
 | Phân tích ổ đĩa (Disk Analyzer) | ✅ Hoạt động thật (chỉ đọc) |
 | **Robot chạy khắp desktop** | ✅ Mới trong v0.2 |
+| **Nút bấm trên bụng robot** | ✅ Mới trong v0.3 |
 | Tìm file trùng lặp | ⏳ Sắp có |
 | Ứng dụng khởi động | ⏳ Sắp có |
 | Dọn dẹp thông minh | ⏳ Sắp có |
@@ -61,6 +62,47 @@ lại app. Thoát hẳn chỉ khi chọn **Thoát** trong menu khay (hoặc Ctrl
 Giới hạn v0.2: robot chỉ chạy trên **màn hình chính** (chưa hỗ trợ
 đa màn hình). Hành vi always-on-top trên các app khác và icon khay
 chỉ kiểm chứng được trên Windows thật.
+
+### Nút bấm trên bụng robot (mới trong v0.3)
+
+**Ngoại hình robot (v0.3.1):** robot vẽ giống máy hút bụi thật — 2 mắt
+là 2 ụ cảm biến lidar nổi trên mặt, chổi quét cạnh (side brush) 3 cánh
+quay ở mép trước-bên thân; đã bỏ hiệu ứng bóng đổ.
+
+Trên bụng con robot (nửa dưới thân, dưới vòng mắt cảm biến) có 4 nút
+nhỏ, luôn hiện, mờ nhẹ và sáng lên khi di chuột qua:
+
+- **Cài đặt** — mở cửa sổ chính của app (nút bật/tắt robot nằm ở cuối
+  thanh sidebar).
+- **Dọn nhanh** — robot quét rồi dọn ngay chỉ các hạng mục an toàn
+  (tạm Windows, tạm người dùng, cache hình thu nhỏ, file log); KHÔNG
+  đụng thùng rác hay cache trình duyệt. Số dung lượng giải phóng được
+  ghi vào nhật ký trong app, robot hiện dấu tick xanh khi xong.
+- **Dọn thông minh** — robot quét rồi mở cửa sổ chính ở trang Kiểm tra
+  sức khỏe, tick sẵn các hạng mục an toàn và hiện banner "Robot gợi ý"
+  để bạn xem lại. **Chưa xóa gì cả** — bạn bấm “Dọn dẹp” xác nhận một
+  lần mới xóa.
+- **Dọn tay** — mở cửa sổ chính ở trang Kiểm tra sức khỏe để bạn tự
+  tick chọn từng hạng mục rồi dọn.
+
+Vì cửa sổ robot mặc định **xuyên chuột** (để không chặn cú bấm của bạn
+vào cửa sổ khác), các nút dùng chế độ **bật khi di chuột qua**: đưa
+chuột lên nút thì cửa sổ robot tạm nhận bấm được (và robot đứng yên để
+nút không chạy khỏi con trỏ); rời chuột khỏi nút thì cửa sổ lại xuyên
+chuột như cũ. Bấm ra ngoài nút vẫn xuyên qua robot xuống cửa sổ bên
+dưới. Trong lúc robot đang quét/dọn thì các nút tạm khóa.
+
+### Trạm sạc + mắt biết biểu cảm (mới trong v0.3.2)
+- **Trạm sạc:** một dock sạc nhỏ cố định ngay trên thanh taskbar (góc
+  dưới-phải màn hình). Khi chưa quét và khi quét xong, robot tự quay về
+  đậu trên trạm sạc và đứng yên ở đó; chỉ rời trạm khi bắt đầu quét/dọn.
+  Đèn tia sét trên trạm sáng xanh khi robot đang đậu sạc, mờ đi khi
+  robot đang đi dọn.
+- **Mắt lidar biết biểu cảm:** 2 ụ lidar có con ngươi chuyển động như
+  mắt thật — liếc nhìn theo hướng di chuyển, chớp mắt, và đổi biểu cảm
+  theo tình trạng: lim dim lúc đang sạc, mắt mở to háo hức khi còn
+  nhiều rác phải dọn, tập trung khi đang làm việc, mắt cười ^^ khi dọn
+  xong.
 
 ### Kiểm tra sức khỏe
 Quét các hạng mục rác trên Windows và báo dung lượng từng loại:

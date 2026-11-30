@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Brush, Play, ShieldCheck, Trash2 } from 'lucide-react'
+import { Brush, Play, ShieldCheck, Sparkles, Trash2, X } from 'lucide-react'
 import RobotMap, { type RoomView } from '@/components/RobotMap'
 import ConfirmDialog from '@/components/ConfirmDialog'
 import LogPanel from '@/components/LogPanel'
@@ -8,6 +8,7 @@ import type {
   CleanResult,
   JunkCategoryId,
   ScanCategoryResult,
+  SmartSuggestPayload,
 } from '@/types/ipc'
 
 const CATEGORY_META: { id: JunkCategoryId; name: string; hint: string }[] = [
@@ -34,16 +35,59 @@ export default function HealthCheck() {
   const [logLines, setLogLines] = useState<string[]>([])
   const [confirmOpen, setConfirmOpen] = useState(false)
   const [cleanBusy, setCleanBusy] = useState(false)
+  // A Smart Clean suggestion from the robot's belly button (v0.3):
+  // categories pre-ticked for the user to confirm — nothing deleted yet.
+  const [suggestion, setSuggestion] = useState<{
+    ids: JunkCategoryId[]
+  } | null>(null)
   const [statusText, setStatusText] = useState(
     'Robot đang đợi ở dock — bấm “Quét ngay” để bắt đầu.'
   )
   const progressRef = useRef(progressById)
   progressRef.current = progressById
 
-  // Load the persisted clean log on mount.
+  /** Apply a Smart Clean suggestion from the robot: show the scan
+   *  results with the safe categories pre-ticked and the suggestion
+   *  banner. Nothing is deleted — the user still confirms once. */
+  const applySuggestion = (payload: SmartSuggestPayload) => {
+    setResults(payload.results)
+    setSelected(new Set(payload.selectedIds))
+    setSuggestion({ ids: payload.selectedIds })
+    setCleanSummary(null)
+    setCleanedIds(new Set())
+    setPhase('done')
+    setStatusText(
+      'Robot gợi ý dọn các hạng mục an toàn sau — kiểm tra lại rồi bấm “Dọn dẹp”.'
+    )
+    setLogLines((prev) => [
+      ...prev,
+      `[gợi ý] robot đề xuất dọn ${payload.selectedIds.length} hạng mục an toàn`,
+    ])
+  }
+
+  // Load the persisted clean log on mount, and listen for Smart Clean
+  // suggestions + live log lines coming from the robot's belly buttons.
   useEffect(() => {
     if (!api) return
     api.getLogTail().then((lines) => setLogLines(lines)).catch(() => undefined)
+    const unsubSuggest = api.onSmartSuggest((payload) =>
+      applySuggestion(payload)
+    )
+    const unsubLog = api.onLogAppend(({ line }) =>
+      setLogLines((prev) => [...prev, line])
+    )
+    // A suggestion may be waiting from before this page mounted.
+    api
+      .getPendingSuggestion()
+      .then((payload) => {
+        if (payload) applySuggestion(payload)
+      })
+      .catch(() => undefined)
+    return () => {
+      unsubSuggest()
+      unsubLog()
+    }
+    // applySuggestion only uses stable setters.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
@@ -197,6 +241,7 @@ export default function HealthCheck() {
   }
 
   const toggleSelect = (id: JunkCategoryId) => {
+    setSuggestion(null)
     setSelected((prev) => {
       const next = new Set(prev)
       if (next.has(id)) next.delete(id)
@@ -207,6 +252,7 @@ export default function HealthCheck() {
 
   const toggleAll = () => {
     if (!results) return
+    setSuggestion(null)
     const withJunk = results.filter((r) => r.sizeBytes > 0).map((r) => r.id)
     setSelected((prev) =>
       prev.size === withJunk.length ? new Set() : new Set(withJunk)
@@ -251,6 +297,43 @@ export default function HealthCheck() {
         phase={mapPhase}
         statusText={statusText}
       />
+
+      {suggestion && results && (
+        <div className="flex items-start gap-3 rounded-xl border border-teal-500/40 bg-teal-500/10 px-4 py-3">
+          <Sparkles size={18} className="mt-0.5 shrink-0 text-teal-300" />
+          <div className="min-w-0 flex-1 text-sm text-teal-100">
+            <span className="font-semibold">
+              Robot gợi ý (Dọn thông minh):
+            </span>{' '}
+            đã tick sẵn các hạng mục an toàn
+            {suggestion.ids.length > 0 ? (
+              <>
+                {' — '}
+                {suggestion.ids
+                  .map(
+                    (id) =>
+                      CATEGORY_META.find((m) => m.id === id)?.name ?? id
+                  )
+                  .join(', ')}
+                .
+              </>
+            ) : (
+              ' — không tìm thấy rác trong các hạng mục an toàn.'
+            )}{' '}
+            Thùng rác và cache trình duyệt không nằm trong gợi ý; bạn có
+            thể tick thêm nếu muốn. Chưa xóa gì cả — kiểm tra lại rồi bấm
+            “Dọn dẹp”.
+          </div>
+          <button
+            type="button"
+            onClick={() => setSuggestion(null)}
+            className="shrink-0 rounded-md p-1 text-teal-300 hover:bg-teal-500/20"
+            aria-label="Ẩn gợi ý"
+          >
+            <X size={14} />
+          </button>
+        </div>
+      )}
 
       {results && (
         <div className="rounded-xl border border-slate-700 bg-slate-900/60">
