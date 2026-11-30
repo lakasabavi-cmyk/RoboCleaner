@@ -19,6 +19,14 @@
 // the pointer leaves, the window goes click-through again. Clicks
 // outside the buttons always pass through to the window below.
 //
+// v0.5.1 — redraw ONLY when a new robot state arrives from the
+// engine (~20fps on its 50ms tick), not on every
+// requestAnimationFrame at 60fps. The time-based animation (eye
+// blink, saccade, brush phase) is driven by Date.now() inside the
+// draw, so it still animates at the state rate — a third of the
+// redraw work and a third of the CPU/RAM churn for the same visible
+// motion. There is no second timer: the state stream IS the clock.
+//
 // v0.5 — while the robot is emptying into the Recycle Bin, the lid is
 // open (lidOpen from the engine state) and small file-like particles
 // rise out of the lid and drift toward the bin (bottom-left), fading
@@ -61,6 +69,9 @@ const BUTTONS: BellyButton[] = [
 
 export default function OverlayRobot() {
   const canvasRef = useRef<HTMLCanvasElement>(null)
+  /** One-frame draw, installed by the canvas effect; the state
+   *  subscription calls it on every state arrival (v0.5.1). */
+  const drawRef = useRef<((s: RobotOverlayState) => void) | null>(null)
   const stateRef = useRef<RobotOverlayState>({
     angle: -Math.PI / 2,
     brush: 0,
@@ -89,6 +100,9 @@ export default function OverlayRobot() {
         lastModeRef.current = state.mode
         setRobotMode(state.mode)
       }
+      // v0.5.1: the state stream is the redraw clock — one draw per
+      // state (~20fps), no requestAnimationFrame loop.
+      drawRef.current?.(state)
     })
   }, [])
 
@@ -109,13 +123,15 @@ export default function OverlayRobot() {
     let lastSpawn = 0
     let lastT = performance.now()
 
-    let raf = 0
-    const draw = () => {
+    // v0.5.1: one frame per call. Called once here (so the robot paints
+    // immediately) and then on every state arrival from the engine.
+    // dt is measured between frames, so the particle physics stays
+    // correct at the ~50ms state rate.
+    const drawFrame = (s: RobotOverlayState) => {
       const now = performance.now()
       const dt = Math.min(0.05, (now - lastT) / 1000)
       lastT = now
       ctx.clearRect(0, 0, SIZE, SIZE)
-      const s = stateRef.current
       // Eye expression (v0.3.2): sleepy while docked, hungry while
       // lots of trash is left (early in a job), focused while working,
       // happy when the job is done.
@@ -188,11 +204,12 @@ export default function OverlayRobot() {
         ctx.fillRect(-p.size / 2, -p.size / 2, p.size, 2.5)
         ctx.restore()
       }
-
-      raf = requestAnimationFrame(draw)
     }
-    raf = requestAnimationFrame(draw)
-    return () => cancelAnimationFrame(raf)
+    drawRef.current = drawFrame
+    drawFrame(stateRef.current)
+    return () => {
+      drawRef.current = null
+    }
   }, [])
 
   const disabled =

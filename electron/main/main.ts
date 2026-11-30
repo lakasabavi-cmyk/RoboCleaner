@@ -39,6 +39,13 @@ import path from 'path'
 // (The main bundle is CommonJS — see build:electron in package.json —
 // so __dirname is available natively.)
 
+// v0.5.1 — RAM: disable hardware acceleration. This is a small utility
+// app with tiny canvases; software rendering is plenty, and it removes
+// the Chromium GPU process entirely — on the user's PC that process
+// crashed 3 times in a row (exit_code=-1073740791) and kept warning
+// "tile memory limits exceeded". Must be called before the app is ready.
+app.disableHardwareAcceleration()
+
 let mainWindow: BrowserWindow | null = null
 let robotEngine: RobotEngine | null = null
 let trayHandle: TrayHandle | null = null
