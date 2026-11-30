@@ -82,10 +82,6 @@ export class RobotEngine {
   /** Fixed Recycle Bin station window pinned at the bottom-left (v0.5). */
   private binWin: BrowserWindow | null = null
   private visible = true
-  /** True while the pointer is over one of the belly buttons (v0.3):
-   *  the window is clickable then, and the robot stops moving so the
-   *  buttons stay under the cursor. */
-  private interactive = false
   private mode: RobotMode = 'idle'
   /** Determinate progress 0..1, or null for indeterminate jobs. */
   private progress: number | null = null
@@ -174,9 +170,10 @@ export class RobotEngine {
   }
 
   /** The charging dock: a small fixed window pinned just above the
-   *  taskbar, under the robot's dock spot. It never moves and never
-   *  takes clicks — it just sits there so the robot has a home to
-   *  return to. Created/destroyed/shown with the overlay. */
+   *  taskbar, under the robot's dock spot. It never moves. It is
+   *  click-through except over its action buttons (v0.6, hover
+   *  activation — see setDockInteractive). Created/destroyed/shown
+   *  with the overlay. */
   private createDockWindow(): void {
     if (this.dockWin && !this.dockWin.isDestroyed()) return
     const at = dockWindowPoint(this.workArea(), ROBOT_SIZE)
@@ -202,7 +199,12 @@ export class RobotEngine {
         sandbox: false,
       },
     })
-    win.setIgnoreMouseEvents(true)
+    // Click-through by default (v0.6: the dock buttons use the same
+    // hover activation the overlay buttons used to have — `forward:
+    // true` keeps mouse-move events flowing to the dock page while
+    // click-through, so the page can tell us when the pointer is
+    // over a button).
+    win.setIgnoreMouseEvents(true, { forward: true })
     win.setAlwaysOnTop(true)
     win.setPosition(Math.round(at.x), Math.round(at.y))
     const url = isDev
@@ -319,13 +321,21 @@ export class RobotEngine {
     return this.visible
   }
 
-  /** Hover activation for the belly buttons (v0.3): while the pointer
-   *  is over a button the overlay window accepts clicks; everywhere
+  /** Hover activation for the dock buttons (v0.6): while the pointer
+   *  is over a button the dock window accepts clicks; everywhere
    *  else it stays click-through. */
-  setOverlayInteractive(interactive: boolean): void {
-    this.interactive = interactive
-    if (this.overlay && !this.overlay.isDestroyed()) {
-      this.overlay.setIgnoreMouseEvents(!interactive, { forward: true })
+  setDockInteractive(interactive: boolean): void {
+    if (this.dockWin && !this.dockWin.isDestroyed()) {
+      this.dockWin.setIgnoreMouseEvents(!interactive, { forward: true })
+    }
+  }
+
+  /** Send an event to the overlay, dock and bin windows (v0.6: used
+   *  for the language broadcast — the main window is reached
+   *  separately from main.ts). */
+  broadcast(channel: string, payload: unknown): void {
+    for (const w of [this.overlay, this.dockWin, this.binWin]) {
+      if (w && !w.isDestroyed()) w.webContents.send(channel, payload)
     }
   }
 
@@ -503,15 +513,6 @@ export class RobotEngine {
     }
 
     let speed = IDLE_SPEED
-    // While the pointer is over a belly button the robot stands still
-    // so the button stays under the cursor (v0.3). Never pause a
-    // running job — the sweep must keep following real progress — and
-    // never pause the empty sequence either.
-    const paused =
-      this.interactive &&
-      this.mode !== 'working' &&
-      this.mode !== 'emptying'
-    if (!paused) {
     if (this.mode === 'done') {
       speed = DOCK_SPEED
       this.target = dockPoint(area, ROBOT_SIZE)
@@ -590,10 +591,6 @@ export class RobotEngine {
       }
     } else {
       // Paused or docked: brush idles slowly so the robot stays alive.
-      this.brush += dt * 2
-    }
-    } else {
-      // Hover-paused: brush idles slowly, position stays put.
       this.brush += dt * 2
     }
 

@@ -10,6 +10,7 @@
 
 import { useEffect, useMemo, useRef } from 'react'
 import { drawRobot } from '@/lib/robotDraw'
+import { useLanguage } from '@/lib/i18n'
 
 export type RoomState = 'dirty' | 'cleaning' | 'clean'
 
@@ -113,6 +114,7 @@ export default function RobotMap({
   phase: MapPhase
   statusText: string
 }) {
+  const { t } = useLanguage()
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const propsRef = useRef({ rooms, activeRoomId, phase })
   propsRef.current = { rooms, activeRoomId, phase }
@@ -414,14 +416,14 @@ export default function RobotMap({
       <div className="mb-2 flex items-center justify-between gap-3">
         <span className="text-sm text-slate-300">{statusText}</span>
         <span className="rounded-full bg-teal-500/15 px-3 py-1 text-xs font-semibold text-teal-300">
-          Độ phủ bản đồ: {coverage}%
+          {t('map.coverage', { pct: coverage })}
         </span>
       </div>
       <canvas
         ref={canvasRef}
         style={{ width: '100%', height: 'auto', display: 'block' }}
         role="img"
-        aria-label="Bản đồ dọn dẹp của robot"
+        aria-label={t('map.aria')}
       />
       <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-slate-800">
         <div

@@ -7,8 +7,9 @@
 // robot and the 85px desktop robot share identical proportions.
 //
 // The robot looks like a real vacuum robot: two raised LiDAR turrets
-// for eyes, a spinning side brush on the front-right edge, and NO drop
-// shadow (removed at Hung's request, v0.3.1). The LiDAR eyes are
+// for eyes, a spinning side brush tucked UNDER the body (v0.6 — only
+// the bristle tips peek out past the edge), and NO drop shadow
+// (removed at Hung's request, v0.3.1). The LiDAR eyes are
 // ALIVE (v0.3.2): each turret has a pupil that glances around like a
 // real eye, blinks, and changes expression with the robot's mood —
 // sleepy while docked, hungry when there is lots of trash left to
@@ -37,6 +38,33 @@ export function drawRobot(
   ctx: CanvasRenderingContext2D,
   { radius: R, angle, brush, done, mood = 'focused', lidOpen = 0 }: RobotDrawOptions
 ) {
+  // Side brush UNDER the body (v0.6): drawn BEFORE the body disc,
+  // hub at ~0.75R on the front-right side, so the body covers the hub
+  // and only the bristle tips peek out past the body edge — like a
+  // real vacuum. (Hub/arms scale with R, so the 15px map robot gets
+  // one too.)
+  const ex = Math.cos(angle)
+  const ey = Math.sin(angle)
+  const px = -ey
+  const py = ex
+  const hubX = ex * R * 0.75 + px * R * 0.32
+  const hubY = ey * R * 0.75 + py * R * 0.32
+  const bristleLen = R * 0.5
+  ctx.strokeStyle = 'rgba(148, 163, 184, 0.9)'
+  ctx.lineWidth = Math.max(1, R * 0.035)
+  ctx.lineCap = 'round'
+  for (let k = 0; k < 3; k++) {
+    const a = brush + (k * Math.PI * 2) / 3
+    ctx.beginPath()
+    ctx.moveTo(hubX, hubY)
+    ctx.lineTo(hubX + Math.cos(a) * bristleLen, hubY + Math.sin(a) * bristleLen)
+    ctx.stroke()
+  }
+  ctx.fillStyle = '#334155'
+  ctx.beginPath()
+  ctx.arc(hubX, hubY, Math.max(2, R * 0.07), 0, Math.PI * 2)
+  ctx.fill()
+
   // Body
   ctx.fillStyle = '#1e293b'
   ctx.beginPath()
@@ -89,10 +117,6 @@ export function drawRobot(
   // turret pucks with a moving pupil inside each one. The pupils
   // glance around (slow saccade wander + look toward the heading),
   // blink every few seconds, and change with the mood.
-  const ex = Math.cos(angle)
-  const ey = Math.sin(angle)
-  const px = -ey
-  const py = ex
   const eyeOff = R * 0.47
   const eyeSpread = R * 0.27
   const turretR = Math.max(2.5, R * 0.2)
@@ -153,32 +177,6 @@ export function drawRobot(
   ctx.lineWidth = 2
   ctx.beginPath()
   ctx.arc(0, 0, R + 3, brush, brush + 1.1)
-  ctx.stroke()
-
-  // Side brush: 3-arm bristle brush on the front-right edge, spinning
-  // with the brush phase and sticking out past the body like the real
-  // thing. (Hub/arms scale with R, so the 15px map robot gets one too.)
-  const hubX = ex * R * 0.88 + px * R * 0.45
-  const hubY = ey * R * 0.88 + py * R * 0.45
-  const bristleLen = R * 0.5
-  ctx.strokeStyle = 'rgba(148, 163, 184, 0.9)'
-  ctx.lineWidth = Math.max(1, R * 0.035)
-  ctx.lineCap = 'round'
-  for (let k = 0; k < 3; k++) {
-    const a = brush + (k * Math.PI * 2) / 3
-    ctx.beginPath()
-    ctx.moveTo(hubX, hubY)
-    ctx.lineTo(hubX + Math.cos(a) * bristleLen, hubY + Math.sin(a) * bristleLen)
-    ctx.stroke()
-  }
-  ctx.fillStyle = '#334155'
-  ctx.beginPath()
-  ctx.arc(hubX, hubY, Math.max(2, R * 0.07), 0, Math.PI * 2)
-  ctx.fill()
-  ctx.strokeStyle = '#14b8a6'
-  ctx.lineWidth = Math.max(1, R * 0.04)
-  ctx.beginPath()
-  ctx.arc(hubX, hubY, Math.max(2, R * 0.07), 0, Math.PI * 2)
   ctx.stroke()
 
   // Done badge: green circle + white check, top-right.

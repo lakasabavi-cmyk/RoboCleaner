@@ -24,7 +24,8 @@ import {
 } from 'lucide-react'
 import ConfirmDialog from '@/components/ConfirmDialog'
 import LogPanel from '@/components/LogPanel'
-import { formatBytes, formatCount } from '@/lib/format'
+import { formatBytes, formatCount, formatDateTime } from '@/lib/format'
+import { useLanguage } from '@/lib/i18n'
 import type {
   ExpertCleanResult,
   ExpertFileCategoryId,
@@ -35,56 +36,50 @@ import type {
   RegistryFinding,
 } from '@/types/ipc'
 
-const REGISTRY_META: { id: RegistryCategoryId; name: string; hint: string }[] =
-  [
-    {
-      id: 'sharedDlls',
-      name: 'DLL dùng chung bị thiếu',
-      hint: 'SharedDLLs trỏ tới file không còn tồn tại',
-    },
-    {
-      id: 'uninstall',
-      name: 'Mục gỡ cài đặt lỗi',
-      hint: 'Uninstall trỏ tới trình gỡ không còn tồn tại',
-    },
-    {
-      id: 'fileExts',
-      name: 'Đuôi file không dùng nữa',
-      hint: 'Đuôi file trỏ tới ProgID không tồn tại',
-    },
-    {
-      id: 'emptyKeys',
-      name: 'Khóa Registry rỗng',
-      hint: 'Khóa không có giá trị và không có khóa con',
-    },
-    {
-      id: 'com',
-      name: 'ActiveX / COM lỗi',
-      hint: 'InprocServer32 trỏ tới DLL không còn tồn tại',
-    },
-    {
-      id: 'appPaths',
-      name: 'Đường dẫn ứng dụng sai',
-      hint: 'App Paths trỏ tới file không còn tồn tại',
-    },
+// Registry + deep-file display names come from the dictionary (v0.6):
+// the backend's name/description stay Vietnamese, so the renderer
+// shows its own translated label + hint instead.
+function useRegistryMeta(): { id: RegistryCategoryId; name: string; hint: string }[] {
+  const { t } = useLanguage()
+  return [
+    { id: 'sharedDlls', name: t('expert.regCat.sharedDlls'), hint: t('expert.regCat.sharedDllsHint') },
+    { id: 'uninstall', name: t('expert.regCat.uninstall'), hint: t('expert.regCat.uninstallHint') },
+    { id: 'fileExts', name: t('expert.regCat.fileExts'), hint: t('expert.regCat.fileExtsHint') },
+    { id: 'emptyKeys', name: t('expert.regCat.emptyKeys'), hint: t('expert.regCat.emptyKeysHint') },
+    { id: 'com', name: t('expert.regCat.com'), hint: t('expert.regCat.comHint') },
+    { id: 'appPaths', name: t('expert.regCat.appPaths'), hint: t('expert.regCat.appPathsHint') },
   ]
+}
+
+function useExpertFileMeta(): Record<ExpertFileCategoryId, { name: string; desc: string }> {
+  const { t } = useLanguage()
+  return {
+    winUpdate: { name: t('expert.fileCat.winUpdate'), desc: t('expert.fileCat.winUpdateDesc') },
+    memoryDumps: { name: t('expert.fileCat.memoryDumps'), desc: t('expert.fileCat.memoryDumpsDesc') },
+    errorReports: { name: t('expert.fileCat.errorReports'), desc: t('expert.fileCat.errorReportsDesc') },
+    prefetch: { name: t('expert.fileCat.prefetch'), desc: t('expert.fileCat.prefetchDesc') },
+  }
+}
 
 function findingKey(f: RegistryFinding): string {
   return `${f.category}|${f.keyPath}|${f.valueName ?? ''}`
 }
 
-function findingLabel(f: RegistryFinding): string {
+function findingLabel(f: RegistryFinding, defaultLabel: string): string {
   const value =
     f.kind === 'value'
       ? f.valueName
         ? ` [${f.valueName}]`
-        : ' [(Mặc định)]'
+        : ` [${defaultLabel}]`
       : ''
   return `${f.keyPath}${value}`
 }
 
 export default function Expert() {
   const api = window.electronAPI
+  const { t } = useLanguage()
+  const REGISTRY_META = useRegistryMeta()
+  const EXPERT_FILE_META = useExpertFileMeta()
   // Warning gate — false on every mount, so it shows on every entry.
   const [entered, setEntered] = useState(false)
   const [platform, setPlatform] = useState('')
@@ -183,18 +178,18 @@ export default function Expert() {
     try {
       const result = await api.scanRegistry()
       if (!result.supported) {
-        setRegError('Quét Registry chỉ chạy trên Windows.')
+        setRegError(t('expert.regScanUnsupported'))
         return
       }
       if (result.error) setRegError(result.error)
       setRegItems(result.items)
       setStatusText(
         result.items.length > 0
-          ? `Quét Registry xong: tìm thấy ${result.items.length} mục. Không mục nào được tick sẵn — chọn từng mục rồi bấm “Xóa mục đã chọn”.`
-          : 'Quét Registry xong: không tìm thấy mục lỗi nào.'
+          ? t('expert.regScanDone', { count: result.items.length })
+          : t('expert.regScanNone')
       )
     } catch (err) {
-      setRegError(`Quét Registry lỗi: ${(err as Error).message}`)
+      setRegError(t('expert.regScanError', { error: (err as Error).message }))
     } finally {
       setRegBusy(false)
     }
@@ -209,13 +204,13 @@ export default function Expert() {
       const ok = done.filter((r) => r.ok).length
       const failed = done.length - ok
       setStatusText(
-        `Xóa Registry xong: ${ok} mục đã xóa (đã sao lưu .reg trước), ${failed} mục lỗi/bỏ qua. Xem chi tiết bên dưới.`
+        t('expert.regCleanDone', { ok, failed })
       )
       setRegSelected(new Set())
       refreshBackups()
       refreshLog()
     } catch (err) {
-      setRegError(`Xóa Registry lỗi: ${(err as Error).message}`)
+      setRegError(t('expert.regCleanError', { error: (err as Error).message }))
     } finally {
       setRegCleanBusy(false)
       setRegConfirmOpen(false)
@@ -236,11 +231,11 @@ export default function Expert() {
       const total = found.reduce((s, r) => s + r.sizeBytes, 0)
       setStatusText(
         total > 0
-          ? `Quét file hệ thống xong: tìm thấy ${formatBytes(total)}. Tick chọn rồi bấm “Dọn dẹp”.`
-          : 'Quét file hệ thống xong: không tìm thấy file nào trong các hạng mục này.'
+          ? t('expert.filesScanDone', { total: formatBytes(total) })
+          : t('expert.filesScanNone')
       )
     } catch (err) {
-      setStatusText(`Quét file hệ thống lỗi: ${(err as Error).message}`)
+      setStatusText(t('expert.filesScanError', { error: (err as Error).message }))
     } finally {
       setFileBusy(false)
     }
@@ -256,12 +251,16 @@ export default function Expert() {
       const deleted = done.reduce((s, r) => s + r.deletedFiles, 0)
       const skipped = done.reduce((s, r) => s + r.skippedFiles, 0)
       setStatusText(
-        `Dọn file hệ thống xong: giải phóng ${formatBytes(freed)} (${formatCount(deleted)} file đã xóa, ${formatCount(skipped)} file đang bị khóa nên bỏ qua).`
+        t('expert.filesCleanDone', {
+          freed: formatBytes(freed),
+          deleted: formatCount(deleted),
+          skipped: formatCount(skipped),
+        })
       )
       setFileSelected(new Set())
       refreshLog()
     } catch (err) {
-      setStatusText(`Dọn file hệ thống lỗi: ${(err as Error).message}`)
+      setStatusText(t('expert.filesCleanError', { error: (err as Error).message }))
     } finally {
       setFileCleanBusy(false)
       setFileConfirmOpen(false)
@@ -275,12 +274,12 @@ export default function Expert() {
       const result = await api.restoreRegistryBackup(restoreTarget.fileName)
       setStatusText(
         result.ok
-          ? `Đã khôi phục bản sao lưu ${restoreTarget.fileName}. Khởi động lại ứng dụng liên quan nếu cần để nhận thay đổi.`
-          : `Khôi phục lỗi: ${result.error ?? 'không rõ nguyên nhân'}`
+          ? t('expert.restoreDone', { file: restoreTarget.fileName })
+          : t('expert.restoreError', { error: result.error ?? '?' })
       )
       refreshLog()
     } catch (err) {
-      setStatusText(`Khôi phục lỗi: ${(err as Error).message}`)
+      setStatusText(t('expert.restoreError', { error: (err as Error).message }))
     } finally {
       setRestoreBusy(false)
       setRestoreTarget(null)
@@ -294,10 +293,10 @@ export default function Expert() {
         <div>
           <h1 className="flex items-center gap-2 text-xl font-bold text-slate-100">
             <Wrench size={22} className="text-amber-400" />
-            Chuyên gia
+            {t('expert.title')}
           </h1>
           <p className="mt-1 max-w-2xl text-sm text-slate-400">
-            Dọn dẹp file hệ thống sâu và Registry của Windows.
+            {t('expert.desc')}
           </p>
         </div>
         <div className="max-w-2xl rounded-xl border border-red-500/50 bg-red-500/10 px-5 py-5">
@@ -305,32 +304,30 @@ export default function Expert() {
             <ShieldAlert size={24} className="mt-0.5 shrink-0 text-red-400" />
             <div>
               <h2 className="text-base font-bold text-red-200">
-                Chỉ dành cho kỹ thuật viên hoặc người hiểu rõ kiến trúc máy tính
+                {t('expert.gateTitle')}
               </h2>
               <ul className="mt-3 list-disc space-y-2 pl-5 text-sm leading-relaxed text-red-100/90">
+                <li>{t('expert.gateB1')}</li>
                 <li>
-                  Chế độ này dọn file hệ thống sâu và Registry của Windows.
-                  Xóa nhầm có thể làm Windows lỗi, ứng dụng không mở được,
-                  thậm chí máy không khởi động được.
+                  {t('expert.gateB2a')}
+                  <strong>{t('nav.health')}</strong>
+                  {t('expert.gateB2b')}
                 </li>
                 <li>
-                  Chỉ dùng khi bạn hiểu rõ mình đang xóa cái gì. Nếu không
-                  chắc, hãy quay lại <strong>Kiểm tra sức khỏe</strong> — đủ
-                  an toàn cho mọi người dùng.
+                  {t('expert.gateB3a')}
+                  <code>.reg</code>
+                  {t('expert.gateB3b')}
+                  <strong>{t('expert.backupsTitle')}</strong>
+                  {t('expert.gateB3c')}
                 </li>
-                <li>
-                  Trước khi xóa bất kỳ khóa Registry nào, RoboCleaner sẽ tự
-                  xuất bản sao lưu <code>.reg</code> — xóa nhầm vẫn khôi phục
-                  được từ mục <strong>Sao lưu &amp; Khôi phục</strong> bên dưới.
-                </li>
-                <li>Mọi thao tác xóa đều ghi vào nhật ký.</li>
+                <li>{t('expert.gateB4')}</li>
               </ul>
               <button
                 type="button"
                 onClick={() => setEntered(true)}
                 className="mt-4 rounded-lg bg-red-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-red-500"
               >
-                Tôi hiểu rủi ro, vào chế độ Chuyên gia
+                {t('expert.gateButton')}
               </button>
             </div>
           </div>
@@ -344,21 +341,17 @@ export default function Expert() {
       <div>
         <h1 className="flex items-center gap-2 text-xl font-bold text-slate-100">
           <Wrench size={22} className="text-amber-400" />
-          Chuyên gia
+          {t('expert.title')}
         </h1>
         <p className="mt-1 max-w-2xl text-sm text-slate-400">
-          Dọn dẹp file hệ thống sâu và Registry của Windows — chỉ dành cho
-          kỹ thuật viên. Mọi mục xóa đều phải tick chọn từng cái và xác nhận
-          lại; khóa Registry luôn được sao lưu .reg trước khi xóa.
+          {t('expert.descLong')}
         </p>
       </div>
 
       <div className="flex items-start gap-3 rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm text-amber-200">
         <AlertTriangle size={18} className="mt-0.5 shrink-0" />
         <span>
-          Bạn đang ở chế độ Chuyên gia. Xóa nhầm Registry có thể làm hỏng
-          Windows — kiểm tra kỹ từng mục trước khi xóa, và nhớ mục{' '}
-          <strong>Sao lưu &amp; Khôi phục</strong> ở cuối trang.
+          {t('expert.warnStrip')}
         </span>
       </div>
 
@@ -370,8 +363,9 @@ export default function Expert() {
 
       {!api && (
         <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm text-amber-200">
-          Chưa kết nối được với Electron — hãy chạy app bằng{' '}
-          <code>npm run dev</code> để dùng tính năng này.
+          {t('app.noApiBefore')}
+          <code>npm run dev</code>
+          {t('app.noApiAfter')}
         </div>
       )}
 
@@ -381,11 +375,10 @@ export default function Expert() {
           <div>
             <h2 className="flex items-center gap-2 text-base font-semibold text-slate-100">
               <Database size={18} className="text-teal-300" />
-              Dọn dẹp Registry
+              {t('expert.regTitle')}
             </h2>
             <p className="mt-1 text-xs text-slate-400">
-              Quét chỉ-đọc trước, liệt kê từng mục kèm đường dẫn khóa đầy đủ
-              và lý do. Không mục nào được tick sẵn. Chỉ chạy trên Windows.
+              {t('expert.regDesc')}
             </p>
           </div>
           <button
@@ -395,7 +388,7 @@ export default function Expert() {
             className="flex items-center gap-2 rounded-lg bg-teal-600 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-500 disabled:cursor-not-allowed disabled:opacity-50"
           >
             <Play size={15} />
-            {regBusy ? 'Đang quét…' : 'Quét Registry'}
+            {regBusy ? t('expert.scanning') : t('expert.scanReg')}
           </button>
         </div>
 
@@ -403,9 +396,7 @@ export default function Expert() {
           <div className="flex items-start gap-3 px-4 py-4 text-sm text-slate-300">
             <FileWarning size={18} className="mt-0.5 shrink-0 text-amber-400" />
             <span>
-              Dọn dẹp Registry chỉ chạy trên Windows — máy này ({platform}) không
-              có Registry Windows nên không có gì để quét. Các mục bên dưới
-              (file hệ thống sâu) cũng vậy.
+              {t('expert.regNotWin', { platform })}
             </span>
           </div>
         )}
@@ -421,19 +412,19 @@ export default function Expert() {
             {regItems.length === 0 ? (
               <div className="flex items-center gap-2 px-4 py-4 text-sm text-teal-300">
                 <ShieldCheck size={18} />
-                Quét xong: không tìm thấy mục Registry lỗi nào.
+                {t('expert.regNone')}
               </div>
             ) : (
               <>
                 <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 px-4 py-3">
                   <div className="text-sm text-slate-300">
-                    Tìm thấy{' '}
+                    {t('expert.found')}{' '}
                     <span className="font-bold text-slate-100">
-                      {regItems.length} mục
+                      {t('expert.items', { count: regItems.length })}
                     </span>
-                    {' · '}Đã chọn{' '}
+                    {' · '}{t('expert.selected')}{' '}
                     <span className="font-bold text-slate-100">
-                      {regSelected.size} mục
+                      {t('expert.items', { count: regSelected.size })}
                     </span>
                   </div>
                   <button
@@ -443,14 +434,14 @@ export default function Expert() {
                     className="flex items-center gap-2 rounded-lg bg-red-600 px-4 py-1.5 text-xs font-semibold text-white hover:bg-red-500 disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     <Trash2 size={14} />
-                    Xóa mục đã chọn ({regSelected.size})
+                    {t('expert.deleteSelected', { count: regSelected.size })}
                   </button>
                 </div>
                 <ul className="divide-y divide-slate-800">
                   {regGrouped.map(({ meta, items }) => (
                     <li key={meta.id}>
                       <div className="bg-slate-800/50 px-4 py-2 text-xs font-semibold uppercase tracking-wide text-slate-400">
-                        {meta.name} — {items.length} mục · {meta.hint}
+                        {meta.name} — {t('expert.items', { count: items.length })} · {meta.hint}
                       </div>
                       <ul className="divide-y divide-slate-800/70">
                         {items.map((f) => {
@@ -471,11 +462,11 @@ export default function Expert() {
                                   })
                                 }
                                 className="mt-0.5 h-4 w-4 shrink-0 accent-teal-500"
-                                aria-label={`Chọn ${findingLabel(f)}`}
+                                aria-label={`${t('common.select')} ${findingLabel(f, t('expert.defaultValue'))}`}
                               />
                               <div className="min-w-0">
                                 <div className="break-all font-mono text-xs text-slate-200">
-                                  {findingLabel(f)}
+                                  {findingLabel(f, t('expert.defaultValue'))}
                                 </div>
                                 <div className="mt-0.5 text-xs text-slate-500">
                                   {f.reason}
@@ -496,20 +487,27 @@ export default function Expert() {
         {regResults && (
           <div className="border-t border-slate-800 px-4 py-3">
             <div className="text-sm font-semibold text-slate-100">
-              Kết quả xóa Registry:
+              {t('expert.regResultTitle')}
             </div>
             <ul className="mt-2 space-y-1.5">
               {regResults.map((r, i) => (
                 <li key={i} className="text-xs leading-relaxed">
                   {r.ok ? (
                     <span className="text-teal-300">
-                      ✓ Đã xóa — {findingLabel(r.finding)} (sao lưu{' '}
-                      {r.backupFile})
+                      {t('expert.regResultOk', {
+                        label: findingLabel(r.finding, t('expert.defaultValue')),
+                        backup: r.backupFile ?? '',
+                      })}
                     </span>
                   ) : (
                     <span className="text-red-300">
-                      ✗ Bỏ qua/lỗi — {findingLabel(r.finding)}: {r.error}
-                      {r.backupFile ? ` (sao lưu ${r.backupFile})` : ''}
+                      {t('expert.regResultFail', {
+                        label: findingLabel(r.finding, t('expert.defaultValue')),
+                        error: r.error ?? '',
+                        backup: r.backupFile
+                          ? t('expert.regResultBackup', { file: r.backupFile })
+                          : '',
+                      })}
                     </span>
                   )}
                 </li>
@@ -525,11 +523,10 @@ export default function Expert() {
           <div>
             <h2 className="flex items-center gap-2 text-base font-semibold text-slate-100">
               <FileWarning size={18} className="text-teal-300" />
-              File hệ thống sâu
+              {t('expert.filesTitle')}
             </h2>
             <p className="mt-1 text-xs text-slate-400">
-              Chỉ xóa bên trong các thư mục cho phép, không bao giờ xóa thư
-              mục gốc; file đang bị khóa sẽ được bỏ qua. Chỉ chạy trên Windows.
+              {t('expert.filesDesc')}
             </p>
           </div>
           <button
@@ -539,7 +536,7 @@ export default function Expert() {
             className="flex items-center gap-2 rounded-lg bg-teal-600 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-500 disabled:cursor-not-allowed disabled:opacity-50"
           >
             <Play size={15} />
-            {fileBusy ? 'Đang quét…' : 'Quét file hệ thống'}
+            {fileBusy ? t('expert.scanning') : t('expert.scanFiles')}
           </button>
         </div>
 
@@ -547,11 +544,11 @@ export default function Expert() {
           <>
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 px-4 py-3">
               <div className="text-sm text-slate-300">
-                Tổng file tìm thấy:{' '}
+                {t('expert.filesTotal')}{' '}
                 <span className="font-bold text-teal-300">
                   {formatBytes(fileTotal)}
                 </span>
-                {' · '}Đã chọn:{' '}
+                {' · '}{t('expert.selected')}{' '}
                 <span className="font-bold text-slate-100">
                   {formatBytes(fileSelectedTotal)}
                 </span>
@@ -563,7 +560,7 @@ export default function Expert() {
                 className="flex items-center gap-2 rounded-lg bg-red-600 px-4 py-1.5 text-xs font-semibold text-white hover:bg-red-500 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <Trash2 size={14} />
-                Dọn dẹp ({fileSelected.size})
+                {t('expert.cleanBtn', { count: fileSelected.size })}
               </button>
             </div>
             <ul className="divide-y divide-slate-800">
@@ -582,25 +579,25 @@ export default function Expert() {
                       })
                     }
                     className="h-4 w-4 shrink-0 accent-teal-500"
-                    aria-label={`Chọn ${r.name}`}
+                    aria-label={`${t('common.select')} ${EXPERT_FILE_META[r.id].name}`}
                   />
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2">
                       <span className="text-sm font-medium text-slate-100">
-                        {r.name}
+                        {EXPERT_FILE_META[r.id].name}
                       </span>
                       {!r.exists && (
                         <span className="rounded-full bg-slate-800 px-2 py-0.5 text-[11px] text-slate-400">
-                          Không có trên máy này
+                          {t('health.notOnMachine')}
                         </span>
                       )}
                     </div>
                     <div className="truncate text-xs text-slate-500">
-                      {r.description} · {r.paths.join(' · ')}
+                      {EXPERT_FILE_META[r.id].desc} · {r.paths.join(' · ')}
                     </div>
                     {r.error && (
                       <div className="text-xs text-amber-400">
-                        Lỗi quét: {r.error}
+                        {t('health.scanErrorLabel', { error: r.error })}
                       </div>
                     )}
                   </div>
@@ -620,18 +617,16 @@ export default function Expert() {
 
         {fileSummary && (
           <div className="border-t border-slate-800 px-4 py-3 text-sm text-teal-100">
-            <span className="font-semibold">Đã dọn xong.</span> Giải phóng{' '}
-            <span className="font-bold">
-              {formatBytes(fileSummary.reduce((s, r) => s + r.freedBytes, 0))}
-            </span>
-            {' — '}
-            {fileSummary
-              .map(
-                (r) =>
-                  `${r.categoryId}: ${formatBytes(r.freedBytes)} (${formatCount(r.deletedFiles)} file)`
-              )
-              .join(' · ')}
-            . Mọi thao tác đã ghi vào nhật ký bên dưới.
+            <span className="font-semibold">{t('expert.filesCleanDoneBox')}</span>{' '}
+            {t('health.freedSummary', {
+              freed: formatBytes(fileSummary.reduce((s, r) => s + r.freedBytes, 0)),
+              parts: fileSummary
+                .map(
+                  (r) =>
+                    `${EXPERT_FILE_META[r.categoryId].name}: ${formatBytes(r.freedBytes)} (${formatCount(r.deletedFiles)} file)`
+                )
+                .join(' · '),
+            })}
           </div>
         )}
       </section>
@@ -641,18 +636,15 @@ export default function Expert() {
         <div className="border-b border-slate-800 px-4 py-3">
           <h2 className="flex items-center gap-2 text-base font-semibold text-slate-100">
             <History size={18} className="text-teal-300" />
-            Sao lưu &amp; Khôi phục Registry
+            {t('expert.backupsTitle')}
           </h2>
           <p className="mt-1 text-xs text-slate-400">
-            Mỗi khóa Registry bị xóa đều được xuất bản sao lưu .reg trước
-            (thư mục sao lưu của app). Xóa nhầm thì bấm Khôi phục để nhập
-            lại khóa đó.
+            {t('expert.backupsDesc')}
           </p>
         </div>
         {backups.length === 0 ? (
           <div className="px-4 py-4 text-sm text-slate-400">
-            Chưa có bản sao lưu nào — bản sao lưu sẽ xuất hiện ở đây sau lần
-            xóa Registry đầu tiên.
+            {t('expert.backupsEmpty')}
           </div>
         ) : (
           <ul className="divide-y divide-slate-800">
@@ -664,7 +656,7 @@ export default function Expert() {
                   </div>
                   <div className="mt-0.5 truncate text-xs text-slate-500">
                     {b.keyPath} ·{' '}
-                    {new Date(b.createdAt).toLocaleString('vi-VN')} ·{' '}
+                    {formatDateTime(b.createdAt)} ·{' '}
                     {formatBytes(b.sizeBytes)}
                   </div>
                 </div>
@@ -675,7 +667,7 @@ export default function Expert() {
                   className="flex shrink-0 items-center gap-1.5 rounded-lg border border-slate-600 px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-800 disabled:opacity-50"
                 >
                   <RotateCcw size={13} />
-                  Khôi phục
+                  {t('expert.restoreBtn')}
                 </button>
               </li>
             ))}
@@ -687,10 +679,10 @@ export default function Expert() {
 
       <ConfirmDialog
         open={regConfirmOpen}
-        title="Xác nhận xóa Registry"
-        items={regSelectedFindings.map((f) => ({ name: findingLabel(f) }))}
-        note="Trước khi xóa, RoboCleaner sẽ xuất bản sao lưu .reg của từng khóa vào thư mục sao lưu của app. Nếu xóa nhầm, khôi phục lại từ mục Sao lưu & Khôi phục bên dưới. Mục nào sao lưu thất bại sẽ KHÔNG bị xóa."
-        confirmLabel="Xóa ngay"
+        title={t('expert.confirmRegTitle')}
+        items={regSelectedFindings.map((f) => ({ name: findingLabel(f, t('expert.defaultValue')) }))}
+        note={t('expert.confirmRegNote')}
+        confirmLabel={t('expert.confirmRegLabel')}
         busy={regCleanBusy}
         onConfirm={runRegistryClean}
         onCancel={() => setRegConfirmOpen(false)}
@@ -698,12 +690,12 @@ export default function Expert() {
 
       <ConfirmDialog
         open={fileConfirmOpen}
-        title="Xác nhận dọn file hệ thống"
+        title={t('expert.confirmFilesTitle')}
         items={(fileResults ?? [])
           .filter((r) => fileSelected.has(r.id))
-          .map((r) => ({ name: r.name, sizeBytes: r.sizeBytes }))}
-        note="Robot sẽ chỉ xóa file bên trong các thư mục đã chọn ở trên, không bao giờ xóa thư mục gốc. File đang bị chương trình khác khóa sẽ được bỏ qua."
-        confirmLabel="Dọn ngay"
+          .map((r) => ({ name: EXPERT_FILE_META[r.id].name, sizeBytes: r.sizeBytes }))}
+        note={t('expert.confirmFilesNote')}
+        confirmLabel={t('expert.confirmFilesLabel')}
         busy={fileCleanBusy}
         onConfirm={runFileClean}
         onCancel={() => setFileConfirmOpen(false)}
@@ -711,14 +703,14 @@ export default function Expert() {
 
       <ConfirmDialog
         open={restoreTarget !== null}
-        title="Xác nhận khôi phục Registry"
+        title={t('expert.confirmRestoreTitle')}
         items={
           restoreTarget
             ? [{ name: `${restoreTarget.fileName} — ${restoreTarget.keyPath}` }]
             : []
         }
-        note="RoboCleaner sẽ nhập lại file .reg này vào Registry, khôi phục khóa đã xóa. Các ứng dụng đang dùng khóa đó có thể cần khởi động lại."
-        confirmLabel="Khôi phục"
+        note={t('expert.confirmRestoreNote')}
+        confirmLabel={t('expert.confirmRestoreLabel')}
         busy={restoreBusy}
         onConfirm={runRestore}
         onCancel={() => setRestoreTarget(null)}

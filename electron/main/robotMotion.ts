@@ -24,8 +24,9 @@ export const ROBOT_SIZE = 300
 
 /** Charging-dock window size (logical px). The dock is a small fixed
  *  window pinned just above the taskbar, under the robot's dock spot —
- *  see dockWindowPoint. */
-export const DOCK_WIDTH = 260
+ *  see dockWindowPoint. Widened to 420 in v0.6 so the four action
+ *  buttons fit on the dock, flanking the 260px platform. */
+export const DOCK_WIDTH = 420
 export const DOCK_HEIGHT = 60
 
 /** Recycle Bin station window size (logical px, v0.5): a small fixed

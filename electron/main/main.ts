@@ -30,6 +30,7 @@ import type {
   ExpertCleanResult,
   ExpertFileCategoryId,
   JunkCategoryId,
+  Language,
   RegistryFinding,
   RobotActionResult,
   ScanCategoryResult,
@@ -129,6 +130,7 @@ app.on('ready', () => {
     `RoboCleaner started (platform ${process.platform}, node ${process.versions.node})`
   )
   const settings = loadSettings()
+  buildAppMenu(settings.language ?? 'en')
   createWindow()
 
   robotEngine = new RobotEngine()
@@ -142,21 +144,24 @@ app.on('ready', () => {
     robotEngine.createOverlay()
   }
 
-  trayHandle = createTray({
-    onToggleRobot: () => {
-      const next = !loadSettings().desktopRobot
-      updateSettings({ desktopRobot: next })
-      if (next) {
-        robotEngine?.setVisible(true)
-      } else {
-        robotEngine?.setVisible(false)
-      }
-      return next
+  trayHandle = createTray(
+    {
+      onToggleRobot: () => {
+        const next = !loadSettings().desktopRobot
+        updateSettings({ desktopRobot: next })
+        if (next) {
+          robotEngine?.setVisible(true)
+        } else {
+          robotEngine?.setVisible(false)
+        }
+        return next
+      },
+      onShowApp: () => showMainWindow(),
+      onQuit: () => quitApp(),
+      isRobotVisible: () => loadSettings().desktopRobot,
     },
-    onShowApp: () => showMainWindow(),
-    onQuit: () => quitApp(),
-    isRobotVisible: () => loadSettings().desktopRobot,
-  })
+    settings.language ?? 'en'
+  )
 })
 
 // The tray keeps the app alive: closing the main window hides it
@@ -208,7 +213,13 @@ ipcMain.handle('dustbin:get', () =>
 )
 
 ipcMain.handle('dustbin:empty', () =>
-  robotEngine?.requestEmpty() ?? { ok: false, reason: 'Robot chưa sẵn sàng.' }
+  robotEngine?.requestEmpty() ?? {
+    ok: false,
+    reason:
+      (loadSettings().language ?? 'en') === 'vi'
+        ? 'Robot chưa sẵn sàng.'
+        : 'Robot is not ready yet.',
+  }
 )
 
 // ---- Drives ----------------------------------------------------------
@@ -304,10 +315,23 @@ ipcMain.handle('health:clean', async (_event, categoryIds: string[]) =>
   doHealthClean(categoryIds)
 )
 
-// ---- Robot belly buttons (v0.3) --------------------------------------
-ipcMain.handle('robot:setInteractive', (_event, interactive: boolean) => {
-  robotEngine?.setOverlayInteractive(Boolean(interactive))
+// ---- Robot dock buttons (v0.3; on the charging dock since v0.6) ----
+ipcMain.handle('robot:setDockInteractive', (_event, interactive: boolean) => {
+  robotEngine?.setDockInteractive(Boolean(interactive))
   return true
+})
+
+ipcMain.handle('robot:setLanguage', (_event, language: string) => {
+  // Persist, rebuild the native menu + tray in the new language, and
+  // tell every window (main + overlay/dock/bin) to switch.
+  const lang: Language = language === 'vi' ? 'vi' : 'en'
+  const settings = updateSettings({ language: lang })
+  buildAppMenu(lang)
+  trayHandle?.setLanguage(lang)
+  trayHandle?.refresh()
+  mainWindow?.webContents.send('app:language', { language: lang })
+  robotEngine?.broadcast('app:language', { language: lang })
+  return settings
 })
 
 /** A Smart Clean suggestion waiting for the Health Check page to pick
@@ -327,9 +351,9 @@ ipcMain.handle(
   async (_event, action: string): Promise<RobotActionResult> => {
     switch (action) {
       case 'settings':
-        // The sidebar holds the robot toggle — that is the settings
-        // surface for now. Just bring the main window forward.
+        // The Settings page holds the language + robot toggle.
         showMainWindow()
+        sendToMainWhenReady('app:goto', { page: 'settings' })
         return { ok: true }
 
       case 'manual-clean':
@@ -507,7 +531,10 @@ ipcMain.handle('dialog:selectFolder', async () => {
   }
   try {
     const result = await dialog.showOpenDialog(mainWindow, {
-      title: 'Chọn thư mục để phân tích',
+      title:
+        (loadSettings().language ?? 'en') === 'vi'
+          ? 'Chọn thư mục để phân tích'
+          : 'Choose a folder to analyze',
       properties: ['openDirectory'],
     })
     if (result.canceled || result.filePaths.length === 0) {
@@ -523,27 +550,60 @@ ipcMain.handle('dialog:selectFolder', async () => {
 ipcMain.handle('log:getTail', async () => LogService.getTail(100))
 
 // ---- Menu ------------------------------------------------------------
-const template: MenuItemConstructorOptions[] = [
+// Native menu labels follow the UI language (v0.6); rebuilt whenever
+// the language changes (see 'robot:setLanguage').
+const MENU_STRINGS: Record<
+  Language,
   {
-    label: 'Tệp',
-    submenu: [
-      {
-        label: 'Thoát',
-        accelerator: 'CmdOrCtrl+Q',
-        click: () => {
-          quitApp()
-        },
-      },
-    ],
+    file: string
+    quit: string
+    view: string
+    reload: string
+    forceReload: string
+    devTools: string
+  }
+> = {
+  en: {
+    file: 'File',
+    quit: 'Quit',
+    view: 'View',
+    reload: 'Reload',
+    forceReload: 'Reload (clear cache)',
+    devTools: 'Developer Tools',
   },
-  {
-    label: 'Xem',
-    submenu: [
-      { role: 'reload', label: 'Tải lại' },
-      { role: 'forceReload', label: 'Tải lại (xóa cache)' },
-      { role: 'toggleDevTools', label: 'Công cụ nhà phát triển' },
-    ],
+  vi: {
+    file: 'Tệp',
+    quit: 'Thoát',
+    view: 'Xem',
+    reload: 'Tải lại',
+    forceReload: 'Tải lại (xóa cache)',
+    devTools: 'Công cụ nhà phát triển',
   },
-]
+}
 
-Menu.setApplicationMenu(Menu.buildFromTemplate(template))
+function buildAppMenu(lang: Language): void {
+  const s = MENU_STRINGS[lang]
+  const template: MenuItemConstructorOptions[] = [
+    {
+      label: s.file,
+      submenu: [
+        {
+          label: s.quit,
+          accelerator: 'CmdOrCtrl+Q',
+          click: () => {
+            quitApp()
+          },
+        },
+      ],
+    },
+    {
+      label: s.view,
+      submenu: [
+        { role: 'reload', label: s.reload },
+        { role: 'forceReload', label: s.forceReload },
+        { role: 'toggleDevTools', label: s.devTools },
+      ],
+    },
+  ]
+  Menu.setApplicationMenu(Menu.buildFromTemplate(template))
+}

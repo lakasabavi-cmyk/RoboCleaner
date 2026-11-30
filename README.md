@@ -30,7 +30,8 @@ File cài đặt sẽ nằm trong `release/` (NSIS installer).
 | Kiểm tra sức khỏe (Health Check) | ✅ Hoạt động thật |
 | Phân tích ổ đĩa (Disk Analyzer) | ✅ Hoạt động thật (chỉ đọc) |
 | **Robot chạy khắp desktop** | ✅ Mới trong v0.2 |
-| **Nút bấm trên bụng robot** | ✅ Mới trong v0.3 |
+| **Nút bấm trên dock sạc** | ✅ Mới trong v0.3, dời lên dock trong v0.6 |
+| **Ngôn ngữ English / Tiếng Việt** | ✅ Mới trong v0.6 (mặc định English) |
 | **Chuyên gia (Registry + file hệ thống sâu)** | ✅ Mới trong v0.4 |
 | **Thùng rác của robot (tự đi xả)** | ✅ Mới trong v0.5 |
 | Tìm file trùng lặp | ⏳ Sắp có |
@@ -65,17 +66,19 @@ Giới hạn v0.2: robot chỉ chạy trên **màn hình chính** (chưa hỗ tr
 đa màn hình). Hành vi always-on-top trên các app khác và icon khay
 chỉ kiểm chứng được trên Windows thật.
 
-### Nút bấm trên bụng robot (mới trong v0.3)
+### Nút bấm trên dock sạc (mới trong v0.3, dời lên dock trong v0.6)
 
-**Ngoại hình robot (v0.3.1):** robot vẽ giống máy hút bụi thật — 2 mắt
+**Ngoại hình robot (v0.3.1, v0.6):** robot vẽ giống máy hút bụi thật — 2 mắt
 là 2 ụ cảm biến lidar nổi trên mặt, chổi quét cạnh (side brush) 3 cánh
-quay ở mép trước-bên thân; đã bỏ hiệu ứng bóng đổ.
+**nằm dưới thân** (v0.6) — chỉ đầu lông thò ra ngoài mép thân; đã bỏ hiệu
+ứng bóng đổ.
 
-Trên bụng con robot (nửa dưới thân, dưới vòng mắt cảm biến) có 4 nút
-nhỏ, luôn hiện, mờ nhẹ và sáng lên khi di chuột qua:
+4 nút hành động từng nằm trên bụng robot (v0.3–v0.5) — quá to, che cả mắt
+lidar — nên từ v0.6 chúng dời lên **trạm sạc**: 2 nút bên trái, 2 nút bên
+phải platform, chỉ hiện icon. Di chuột qua nút nào thì dòng chữ dưới dock
+hiện tên nút đó:
 
-- **Cài đặt** — mở cửa sổ chính của app (nút bật/tắt robot nằm ở cuối
-  thanh sidebar).
+- **Cài đặt** — mở cửa sổ chính của app ở trang Cài đặt.
 - **Dọn nhanh** — robot quét rồi dọn ngay chỉ các hạng mục an toàn
   (tạm Windows, tạm người dùng, cache hình thu nhỏ, file log); KHÔNG
   đụng thùng rác hay cache trình duyệt. Số dung lượng giải phóng được
@@ -87,12 +90,22 @@ nhỏ, luôn hiện, mờ nhẹ và sáng lên khi di chuột qua:
 - **Dọn tay** — mở cửa sổ chính ở trang Kiểm tra sức khỏe để bạn tự
   tick chọn từng hạng mục rồi dọn.
 
-Vì cửa sổ robot mặc định **xuyên chuột** (để không chặn cú bấm của bạn
+Vì cửa sổ dock mặc định **xuyên chuột** (để không chặn cú bấm của bạn
 vào cửa sổ khác), các nút dùng chế độ **bật khi di chuột qua**: đưa
-chuột lên nút thì cửa sổ robot tạm nhận bấm được (và robot đứng yên để
-nút không chạy khỏi con trỏ); rời chuột khỏi nút thì cửa sổ lại xuyên
-chuột như cũ. Bấm ra ngoài nút vẫn xuyên qua robot xuống cửa sổ bên
-dưới. Trong lúc robot đang quét/dọn thì các nút tạm khóa.
+chuột lên nút thì cửa sổ dock tạm nhận bấm được; rời chuột khỏi nút thì
+cửa sổ lại xuyên chuột như cũ. Trong lúc robot đang quét/dọn thì các nút
+tạm khóa.
+
+### Ngôn ngữ English / Tiếng Việt (mới trong v0.6)
+
+Trang **Cài đặt** trong sidebar có mục **Ngôn ngữ**: English hoặc Tiếng
+Việt, **mặc định là English**. Chọn xong toàn bộ giao diện đổi ngay —
+menu, các trang, nút bấm trên dock, cả trạm thùng rác — và được lưu lại
+cho lần mở sau. Nút bật/tắt robot cũng có ở trang Cài đặt, đồng bộ với
+nút ở cuối thanh sidebar.
+
+Lưu ý: các dòng trong **nhật ký hoạt động** vẫn viết bằng tiếng Việt —
+đó là bản ghi chẩn đoán, không dịch theo ngôn ngữ giao diện.
 
 ### Trạm sạc + mắt biết biểu cảm (mới trong v0.3.2)
 - **Trạm sạc:** một dock sạc nhỏ cố định ngay trên thanh taskbar (góc

@@ -4,6 +4,7 @@ import RobotMap, { type RoomView } from '@/components/RobotMap'
 import ConfirmDialog from '@/components/ConfirmDialog'
 import LogPanel from '@/components/LogPanel'
 import { formatBytes, formatCount } from '@/lib/format'
+import { useLanguage } from '@/lib/i18n'
 import type {
   CleanResult,
   JunkCategoryId,
@@ -11,20 +12,28 @@ import type {
   SmartSuggestPayload,
 } from '@/types/ipc'
 
-const CATEGORY_META: { id: JunkCategoryId; name: string; hint: string }[] = [
-  { id: 'winTemp', name: 'Bộ nhớ tạm Windows', hint: 'Windows\\Temp' },
-  { id: 'userTemp', name: 'Bộ nhớ tạm người dùng', hint: '%TEMP%' },
-  { id: 'recycleBin', name: 'Thùng rác', hint: 'Recycle Bin' },
-  { id: 'chromeCache', name: 'Cache Chrome', hint: 'Chrome Cache' },
-  { id: 'edgeCache', name: 'Cache Edge', hint: 'Edge Cache' },
-  { id: 'thumbnails', name: 'Cache hình thu nhỏ', hint: 'thumbcache' },
-  { id: 'logs', name: 'File nhật ký (log)', hint: '*.log' },
-]
+/** Category display names + path hints come from the dictionary
+ *  (v0.6): the backend's name/description stay Vietnamese, so the
+ *  renderer shows its own translated label + hint instead. */
+function useCategoryMeta(): { id: JunkCategoryId; name: string; hint: string }[] {
+  const { t } = useLanguage()
+  return [
+    { id: 'winTemp', name: t('health.cat.winTemp'), hint: 'Windows\\Temp' },
+    { id: 'userTemp', name: t('health.cat.userTemp'), hint: '%TEMP%' },
+    { id: 'recycleBin', name: t('health.cat.recycleBin'), hint: 'Recycle Bin' },
+    { id: 'chromeCache', name: t('health.cat.chromeCache'), hint: 'Chrome Cache' },
+    { id: 'edgeCache', name: t('health.cat.edgeCache'), hint: 'Edge Cache' },
+    { id: 'thumbnails', name: t('health.cat.thumbnails'), hint: 'thumbcache' },
+    { id: 'logs', name: t('health.cat.logs'), hint: '*.log' },
+  ]
+}
 
 type WorkPhase = 'idle' | 'scanning' | 'cleaning' | 'done'
 
 export default function HealthCheck() {
   const api = window.electronAPI
+  const { t, lang } = useLanguage()
+  const CATEGORY_META = useCategoryMeta()
   const [results, setResults] = useState<ScanCategoryResult[] | null>(null)
   const [selected, setSelected] = useState<Set<JunkCategoryId>>(new Set())
   const [phase, setPhase] = useState<WorkPhase>('idle')
@@ -40,9 +49,7 @@ export default function HealthCheck() {
   const [suggestion, setSuggestion] = useState<{
     ids: JunkCategoryId[]
   } | null>(null)
-  const [statusText, setStatusText] = useState(
-    'Robot đang đợi ở dock — bấm “Quét ngay” để bắt đầu.'
-  )
+  const [statusText, setStatusText] = useState(t('health.statusIdle'))
   const progressRef = useRef(progressById)
   progressRef.current = progressById
 
@@ -56,9 +63,7 @@ export default function HealthCheck() {
     setCleanSummary(null)
     setCleanedIds(new Set())
     setPhase('done')
-    setStatusText(
-      'Robot gợi ý dọn các hạng mục an toàn sau — kiểm tra lại rồi bấm “Dọn dẹp”.'
-    )
+    setStatusText(t('health.suggestStatus'))
     setLogLines((prev) => [
       ...prev,
       `[gợi ý] robot đề xuất dọn ${payload.selectedIds.length} hạng mục an toàn`,
@@ -113,19 +118,19 @@ export default function HealthCheck() {
       const isActive = activeRoomId === meta.id
       let state: RoomView['state'] = 'dirty'
       let progress = progressRef.current[meta.id] ?? 0
-      let detail = 'Chưa quét'
+      let detail = t('health.roomNotScanned')
       if (result) {
         if (cleaned) {
           state = 'clean'
           progress = 1
-          detail = 'Đã dọn sạch'
+          detail = t('health.roomCleaned')
         } else if (result.sizeBytes > 0) {
           state = isActive ? 'cleaning' : 'dirty'
           detail = `${formatBytes(result.sizeBytes)} · ${formatCount(result.fileCount)} file`
         } else {
           state = 'clean'
           progress = 1
-          detail = result.exists ? 'Trống — không có rác' : 'Không tìm thấy trên máy này'
+          detail = result.exists ? t('health.roomEmpty') : t('health.roomMissing')
         }
       } else if (isActive) {
         state = 'cleaning'
@@ -139,8 +144,9 @@ export default function HealthCheck() {
         progress,
       }
     })
+    // Recompute when the language changes so room labels follow it.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [results, cleanedIds, activeRoomId, progressById])
+  }, [results, cleanedIds, activeRoomId, progressById, lang])
 
   const totalJunk = useMemo(
     () => (results ?? []).reduce((sum, r) => sum + r.sizeBytes, 0),
@@ -160,11 +166,11 @@ export default function HealthCheck() {
     setCleanSummary(null)
     setCleanedIds(new Set())
     setProgressById({})
-    setStatusText('Robot đang đi quét từng khu vực…')
+    setStatusText(t('health.statusScanning'))
     const unsub = api.onHealthProgress((update) => {
       if (update.phase === 'scanning') {
         setActiveRoomId(update.categoryId)
-        setStatusText(`Đang quét: ${update.categoryId}…`)
+        setStatusText(t('health.statusScanningCat', { id: update.categoryId }))
       } else {
         setProgressById((prev) => ({ ...prev, [update.categoryId]: 1 }))
       }
@@ -179,8 +185,12 @@ export default function HealthCheck() {
       const withJunk = found.filter((r) => r.sizeBytes > 0).length
       setStatusText(
         total > 0
-          ? `Quét xong: tìm thấy ${formatBytes(total)} rác trong ${withJunk}/${found.length} hạng mục. Tick chọn rồi bấm “Dọn dẹp”.`
-          : 'Quét xong: máy đã sạch, không tìm thấy rác trong các hạng mục này.'
+          ? t('health.statusScanDone', {
+              total: formatBytes(total),
+              withJunk,
+              count: found.length,
+            })
+          : t('health.statusScanClean')
       )
       setLogLines((prev) => [
         ...prev,
@@ -188,7 +198,7 @@ export default function HealthCheck() {
       ])
       setPhase('done')
     } catch (err) {
-      setStatusText(`Quét lỗi: ${(err as Error).message}`)
+      setStatusText(t('health.statusScanError', { error: (err as Error).message }))
       setPhase('idle')
     } finally {
       setActiveRoomId(null)
@@ -201,7 +211,7 @@ export default function HealthCheck() {
     setCleanBusy(true)
     setPhase('cleaning')
     const ids = [...selected]
-    setStatusText('Robot đang dọn từng khu vực đã chọn…')
+    setStatusText(t('health.statusCleaning'))
     const unsub = api.onCleanProgress((update) => {
       if (update.phase === 'cleaning') {
         setActiveRoomId(update.categoryId)
@@ -217,7 +227,11 @@ export default function HealthCheck() {
       const deleted = done.reduce((sum, r) => sum + r.deletedFiles, 0)
       const skipped = done.reduce((sum, r) => sum + r.skippedFiles, 0)
       setStatusText(
-        `Dọn xong: giải phóng ${formatBytes(freed)} (${formatCount(deleted)} file đã xóa, ${formatCount(skipped)} file đang bị khóa nên bỏ qua).`
+        t('health.statusCleanDone', {
+          freed: formatBytes(freed),
+          deleted: formatCount(deleted),
+          skipped: formatCount(skipped),
+        })
       )
       setLogLines((prev) => [
         ...prev,
@@ -229,7 +243,7 @@ export default function HealthCheck() {
       setSelected(new Set())
       setPhase('done')
     } catch (err) {
-      setStatusText(`Dọn lỗi: ${(err as Error).message}`)
+      setStatusText(t('health.statusCleanError', { error: (err as Error).message }))
       setPhase('idle')
     } finally {
       setCleanBusy(false)
@@ -266,11 +280,9 @@ export default function HealthCheck() {
     <div className="space-y-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-xl font-bold text-slate-100">Kiểm tra sức khỏe</h1>
+          <h1 className="text-xl font-bold text-slate-100">{t('health.title')}</h1>
           <p className="mt-1 max-w-2xl text-sm text-slate-400">
-            Quét nhanh toàn bộ hệ thống để phát hiện tập tin thừa và các yếu tố
-            làm chậm máy — chỉ với một lần nhấn. Robot sẽ đi từng phòng trên
-            bản đồ, phòng nào dọn xong sẽ chuyển sang màu sạch.
+            {t('health.desc')}
           </p>
         </div>
         <button
@@ -280,14 +292,15 @@ export default function HealthCheck() {
           className="flex items-center gap-2 rounded-lg bg-teal-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-teal-500 disabled:cursor-not-allowed disabled:opacity-50"
         >
           <Play size={16} />
-          {phase === 'scanning' ? 'Đang quét…' : 'Quét ngay'}
+          {phase === 'scanning' ? t('health.scanning') : t('health.scan')}
         </button>
       </div>
 
       {!api && (
         <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm text-amber-200">
-          Chưa kết nối được với Electron — hãy chạy app bằng{' '}
-          <code>npm run dev</code> để dùng tính năng này.
+          {t('app.noApiBefore')}
+          <code>npm run dev</code>
+          {t('app.noApiAfter')}
         </div>
       )}
 
@@ -303,32 +316,25 @@ export default function HealthCheck() {
           <Sparkles size={18} className="mt-0.5 shrink-0 text-teal-300" />
           <div className="min-w-0 flex-1 text-sm text-teal-100">
             <span className="font-semibold">
-              Robot gợi ý (Dọn thông minh):
+              {t('health.suggestTitle')}
             </span>{' '}
-            đã tick sẵn các hạng mục an toàn
-            {suggestion.ids.length > 0 ? (
-              <>
-                {' — '}
-                {suggestion.ids
-                  .map(
-                    (id) =>
-                      CATEGORY_META.find((m) => m.id === id)?.name ?? id
-                  )
-                  .join(', ')}
-                .
-              </>
-            ) : (
-              ' — không tìm thấy rác trong các hạng mục an toàn.'
-            )}{' '}
-            Thùng rác và cache trình duyệt không nằm trong gợi ý; bạn có
-            thể tick thêm nếu muốn. Chưa xóa gì cả — kiểm tra lại rồi bấm
-            “Dọn dẹp”.
+            {t('health.suggestBody', {
+              list:
+                suggestion.ids.length > 0
+                  ? ` — ${suggestion.ids
+                      .map(
+                        (id) =>
+                          CATEGORY_META.find((m) => m.id === id)?.name ?? id
+                      )
+                      .join(', ')}.`
+                  : t('health.suggestNone'),
+            })}
           </div>
           <button
             type="button"
             onClick={() => setSuggestion(null)}
             className="shrink-0 rounded-md p-1 text-teal-300 hover:bg-teal-500/20"
-            aria-label="Ẩn gợi ý"
+            aria-label={t('health.suggestHide')}
           >
             <X size={14} />
           </button>
@@ -339,9 +345,9 @@ export default function HealthCheck() {
         <div className="rounded-xl border border-slate-700 bg-slate-900/60">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 px-4 py-3">
             <div className="text-sm text-slate-300">
-              Tổng rác tìm thấy:{' '}
+              {t('health.totalFound')}{' '}
               <span className="font-bold text-teal-300">{formatBytes(totalJunk)}</span>
-              {' · '}Đã chọn:{' '}
+              {' · '}{t('health.selected')}{' '}
               <span className="font-bold text-slate-100">{formatBytes(selectedTotal)}</span>
             </div>
             <div className="flex items-center gap-2">
@@ -351,7 +357,7 @@ export default function HealthCheck() {
                 disabled={busy}
                 className="rounded-lg border border-slate-600 px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-800 disabled:opacity-50"
               >
-                Chọn / bỏ chọn tất cả
+                {t('health.selectAll')}
               </button>
               <button
                 type="button"
@@ -360,7 +366,7 @@ export default function HealthCheck() {
                 className="flex items-center gap-2 rounded-lg bg-red-600 px-4 py-1.5 text-xs font-semibold text-white hover:bg-red-500 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <Trash2 size={14} />
-                Dọn dẹp ({selected.size})
+                {t('health.cleanBtn', { count: selected.size })}
               </button>
             </div>
           </div>
@@ -373,27 +379,27 @@ export default function HealthCheck() {
                   disabled={busy || r.sizeBytes === 0}
                   onChange={() => toggleSelect(r.id)}
                   className="h-4 w-4 shrink-0 accent-teal-500"
-                  aria-label={`Chọn ${r.name}`}
+                  aria-label={`${t('common.select')} ${CATEGORY_META.find((m) => m.id === r.id)?.name ?? r.name}`}
                 />
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2">
-                    <span className="text-sm font-medium text-slate-100">{r.name}</span>
+                    <span className="text-sm font-medium text-slate-100">{CATEGORY_META.find((m) => m.id === r.id)?.name ?? r.name}</span>
                     {cleanedIds.has(r.id) && (
                       <span className="flex items-center gap-1 rounded-full bg-teal-500/15 px-2 py-0.5 text-[11px] font-semibold text-teal-300">
-                        <ShieldCheck size={11} /> Đã dọn
+                        <ShieldCheck size={11} /> {t('health.cleanedBadge')}
                       </span>
                     )}
                     {!r.exists && (
                       <span className="rounded-full bg-slate-800 px-2 py-0.5 text-[11px] text-slate-400">
-                        Không có trên máy này
+                        {t('health.notOnMachine')}
                       </span>
                     )}
                   </div>
                   <div className="truncate text-xs text-slate-500">
-                    {r.description} · {r.paths.join(' · ')}
+                    {CATEGORY_META.find((m) => m.id === r.id)?.hint ?? r.description} · {r.paths.join(' · ')}
                   </div>
                   {r.error && (
-                    <div className="text-xs text-amber-400">Lỗi quét: {r.error}</div>
+                    <div className="text-xs text-amber-400">{t('health.scanErrorLabel', { error: r.error })}</div>
                   )}
                 </div>
                 <div className="shrink-0 text-right">
@@ -414,18 +420,16 @@ export default function HealthCheck() {
         <div className="flex items-start gap-3 rounded-xl border border-teal-500/40 bg-teal-500/10 px-4 py-3">
           <Brush size={18} className="mt-0.5 shrink-0 text-teal-300" />
           <div className="text-sm text-teal-100">
-            <span className="font-semibold">Đã dọn xong.</span> Giải phóng{' '}
-            <span className="font-bold">
-              {formatBytes(cleanSummary.reduce((s, r) => s + r.freedBytes, 0))}
-            </span>
-            {' — '}
-            {cleanSummary
-              .map(
-                (r) =>
-                  `${r.categoryId}: ${formatBytes(r.freedBytes)} (${formatCount(r.deletedFiles)} file)`
-              )
-              .join(' · ')}
-            . Mọi thao tác đã ghi vào nhật ký bên dưới.
+            <span className="font-semibold">{t('health.cleanDoneTitle')}</span>{' '}
+            {t('health.freedSummary', {
+              freed: formatBytes(cleanSummary.reduce((s, r) => s + r.freedBytes, 0)),
+              parts: cleanSummary
+                .map(
+                  (r) =>
+                    `${CATEGORY_META.find((m) => m.id === r.categoryId)?.name ?? r.categoryId}: ${formatBytes(r.freedBytes)} (${formatCount(r.deletedFiles)} file)`
+                )
+                .join(' · '),
+            })}
           </div>
         </div>
       )}
@@ -434,12 +438,15 @@ export default function HealthCheck() {
 
       <ConfirmDialog
         open={confirmOpen}
-        title="Xác nhận dọn dẹp"
+        title={t('health.confirmTitle')}
         items={(results ?? [])
           .filter((r) => selected.has(r.id))
-          .map((r) => ({ name: r.name, sizeBytes: r.sizeBytes }))}
-        note="Robot sẽ chỉ xóa file bên trong các hạng mục đã chọn ở trên. Tài liệu, ảnh, video và file hệ thống của bạn không nằm trong danh sách này và sẽ không bị động vào. File đang bị chương trình khác khóa sẽ được bỏ qua."
-        confirmLabel="Dọn ngay"
+          .map((r) => ({
+            name: CATEGORY_META.find((m) => m.id === r.id)?.name ?? r.name,
+            sizeBytes: r.sizeBytes,
+          }))}
+        note={t('health.confirmNote')}
+        confirmLabel={t('health.confirmLabel')}
         busy={cleanBusy}
         onConfirm={runClean}
         onCancel={() => setConfirmOpen(false)}

@@ -10,14 +10,11 @@
 // transparent here because index.css paints body slate-950 for the
 // main window.
 //
-// v0.3 — four action buttons sit on the robot's belly (lower half of
-// the body, below the sensor-eye ring): Cài đặt, Dọn nhanh, Dọn thông
-// minh, Dọn tay. The window is click-through by default, so the
-// buttons use hover activation: when the pointer is over a button the
-// page tells the main process to make the window clickable (and the
-// engine stops the robot so the button stays under the cursor); when
-// the pointer leaves, the window goes click-through again. Clicks
-// outside the buttons always pass through to the window below.
+// v0.6 — the four action buttons moved OFF the robot's belly onto the
+// charging dock (they crowded the body and the eyes slipped behind
+// them). The overlay is now just the robot: no buttons, no hover
+// activation, no pause-while-hovering — the window stays click-through
+// all the time.
 //
 // v0.5.1 — redraw ONLY when a new robot state arrives from the
 // engine (~20fps on its 50ms tick), not on every
@@ -30,13 +27,12 @@
 // v0.5 — while the robot is emptying into the Recycle Bin, the lid is
 // open (lidOpen from the engine state) and small file-like particles
 // rise out of the lid and drift toward the bin (bottom-left), fading
-// out. The belly buttons stay disabled during 'emptying', exactly as
-// during 'working'.
+// out.
 
 import { useEffect, useRef, useState } from 'react'
-import { Hand, Settings, Sparkles, Zap } from 'lucide-react'
 import { drawRobot } from '@/lib/robotDraw'
-import type { RobotAction, RobotMode, RobotOverlayState } from '@/types/ipc'
+import { LanguageProvider, useLanguage } from '@/lib/i18n'
+import type { RobotMode, RobotOverlayState } from '@/types/ipc'
 
 const SIZE = 300
 const RADIUS = 85
@@ -54,20 +50,8 @@ interface Particle {
   vr: number
 }
 
-interface BellyButton {
-  id: RobotAction
-  label: string
-  Icon: typeof Settings
-}
-
-const BUTTONS: BellyButton[] = [
-  { id: 'settings', label: 'Cài đặt', Icon: Settings },
-  { id: 'quick-clean', label: 'Dọn nhanh', Icon: Zap },
-  { id: 'smart-clean', label: 'Dọn thông minh', Icon: Sparkles },
-  { id: 'manual-clean', label: 'Dọn tay', Icon: Hand },
-]
-
-export default function OverlayRobot() {
+function OverlayRobotInner() {
+  const { t } = useLanguage()
   const canvasRef = useRef<HTMLCanvasElement>(null)
   /** One-frame draw, installed by the canvas effect; the state
    *  subscription calls it on every state arrival (v0.5.1). */
@@ -80,15 +64,11 @@ export default function OverlayRobot() {
     docked: true,
     lidOpen: 0,
   })
-  const interactiveRef = useRef(false)
   const lastModeRef = useRef<RobotMode>('idle')
   const [robotMode, setRobotMode] = useState<RobotMode>('idle')
-  const [interactive, setInteractiveState] = useState(false)
-  const [hovered, setHovered] = useState<RobotAction | null>(null)
-  const [actionBusy, setActionBusy] = useState(false)
 
-  // Track the robot mode (only re-render when it actually changes) so
-  // the buttons can disable themselves while a job is running.
+  // Track the robot mode (only re-render when it actually changes)
+  // so the mood follows the job.
   useEffect(() => {
     document.body.style.background = 'transparent'
     document.documentElement.style.background = 'transparent'
@@ -212,46 +192,9 @@ export default function OverlayRobot() {
     }
   }, [])
 
-  const disabled =
-    robotMode === 'working' || robotMode === 'emptying' || actionBusy
-
-  /** Flip click-through on/off — only calls IPC when the value changes,
-   *  so mousemove does not spam the main process. */
-  const setInteractive = (next: boolean) => {
-    if (interactiveRef.current === next) return
-    interactiveRef.current = next
-    setInteractiveState(next)
-    window.electronAPI
-      ?.setOverlayInteractive(next)
-      .catch(() => undefined)
-  }
-
-  const onMouseMove = (e: React.MouseEvent) => {
-    const overButton =
-      (e.target as HTMLElement).closest('button') !== null
-    setInteractive(overButton && !disabled)
-  }
-
-  const runAction = async (action: RobotAction) => {
-    const api = window.electronAPI
-    if (!api || disabled) return
-    setActionBusy(true)
-    setInteractive(false)
-    try {
-      await api.robotAction(action)
-    } catch {
-      // The main process logs the failure; the button just goes quiet.
-    } finally {
-      setActionBusy(false)
-    }
-  }
-
   return (
     <div
-      data-interactive={interactive}
       data-mode={robotMode}
-      onMouseMove={onMouseMove}
-      onMouseLeave={() => setInteractive(false)}
       style={{
         position: 'relative',
         width: SIZE,
@@ -264,66 +207,16 @@ export default function OverlayRobot() {
         ref={canvasRef}
         style={{ width: SIZE, height: SIZE, display: 'block' }}
         role="img"
-        aria-label="Robot hút bụi đang đi trên màn hình"
+        aria-label={t('overlay.aria')}
       />
-      {/* Belly buttons: 2x2 grid on the lower half of the body, below
-          the sensor-eye ring. Chips are small and subtle; they brighten
-          on hover. The grid sits mostly inside the body circle (its
-          bottom corners only just touch the body's edge). */}
-      <div
-        style={{
-          position: 'absolute',
-          left: '50%',
-          top: '64%',
-          transform: 'translate(-50%, -50%)',
-          display: 'grid',
-          gridTemplateColumns: 'repeat(2, 50px)',
-          gap: 6,
-        }}
-      >
-        {BUTTONS.map(({ id, label, Icon }) => {
-          const isHovered = hovered === id
-          return (
-            <button
-              key={id}
-              type="button"
-              data-action={id}
-              title={label}
-              aria-label={label}
-              disabled={disabled}
-              onMouseEnter={() => setHovered(id)}
-              onMouseLeave={() => setHovered(null)}
-              onClick={() => runAction(id)}
-              style={{
-                width: 50,
-                height: 30,
-                display: 'flex',
-                flexDirection: 'column',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: 1,
-                padding: '2px 1px',
-                background: isHovered
-                  ? 'rgba(13, 148, 136, 0.88)'
-                  : 'rgba(15, 23, 42, 0.78)',
-                border: isHovered
-                  ? '1px solid rgba(94, 234, 212, 0.75)'
-                  : '1px solid rgba(94, 234, 212, 0.28)',
-                borderRadius: 9,
-                color: isHovered ? '#ffffff' : '#99f6e4',
-                fontSize: 7.5,
-                lineHeight: 1.05,
-                textAlign: 'center',
-                cursor: disabled ? 'default' : 'pointer',
-                opacity: disabled ? 0.45 : isHovered ? 1 : 0.8,
-              }}
-            >
-              <Icon size={13} strokeWidth={2.2} />
-              <span>{label}</span>
-            </button>
-          )
-        })}
-      </div>
     </div>
+  )
+}
+
+export default function OverlayRobot() {
+  return (
+    <LanguageProvider>
+      <OverlayRobotInner />
+    </LanguageProvider>
   )
 }
