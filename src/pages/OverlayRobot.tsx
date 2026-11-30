@@ -14,8 +14,8 @@ import { useEffect, useRef } from 'react'
 import { drawRobot } from '@/lib/robotDraw'
 import type { RobotOverlayState } from '@/types/ipc'
 
-const SIZE = 120
-const RADIUS = 34
+const SIZE = 300
+const RADIUS = 85
 
 export default function OverlayRobot() {
   const canvasRef = useRef<HTMLCanvasElement>(null)
